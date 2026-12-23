@@ -1,0 +1,3763 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>滴滴計較 - 每日水足跡計算器</title>
+  <!-- 引入 Supabase JS SDK v2 -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- 引入 Lucide Icons 圖示庫 -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- 引入 Google Fonts Noto Sans TC -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-gradient: linear-gradient(135deg, #EBF0F5 0%, #D3E7F7 100%);
+      --primary-green: #26543A;
+      --primary-green-hover: #1D412D;
+      --active-blue: #46829B;
+      --card-bg: rgba(255, 255, 255, 0.92);
+      --text-dark: #1E3A2F;
+      --text-muted: #6B7B74;
+      --orange-warn: #C95B18;
+      --orange-bg: #FDECE2;
+      --green-pill-bg: #D9EFE1;
+      --border-soft: #E1EAE6;
+      --sidebar-width: 240px;
+    }
+
+    /* 電腦版整體放大至 125% */
+    @media (min-width: 821px) {
+      html {
+        zoom: 1.25;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      background: var(--bg-gradient);
+      min-height: 100vh;
+      color: var(--text-dark);
+    }
+
+    /* ================= 整體網頁版架構 ================= */
+    .app-layout {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    /* 桌機左側導覽列 */
+    .sidebar {
+      width: var(--sidebar-width);
+      background: rgba(247, 249, 246, 0.92);
+      backdrop-filter: blur(12px);
+      border-right: 1px solid #DDE6E1;
+      padding: 28px 16px;
+      display: none;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      z-index: 30;
+    }
+    .sidebar.visible { display: flex; }
+    .sidebar-logo {
+      padding: 0 12px 28px 12px;
+      border-bottom: 1px solid #E5ECE9;
+      margin-bottom: 20px;
+    }
+    .sidebar-logo img { height: 38px; object-fit: contain; }
+    .sidebar-nav {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .side-btn {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border: none;
+      background: transparent;
+      border-radius: 14px;
+      color: #6B7B74;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+      text-align: left;
+    }
+    .side-btn:hover { background: rgba(38, 84, 58, 0.06); color: var(--text-dark); }
+    .side-btn svg { width: 20px; height: 20px; stroke-width: 1.9; }
+    .side-btn.active {
+      background: var(--primary-green);
+      color: #fff;
+      font-weight: 700;
+      box-shadow: 0 4px 12px rgba(38, 84, 58, 0.22);
+    }
+    .side-btn.active svg { stroke-width: 2.5; }
+    .sidebar-user {
+      padding: 10px 12px;
+      background: #EDF4F0;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-dark);
+      cursor: pointer;
+    }
+    .sidebar-avatar-slot {
+      width: 44px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    /* 主內容區 */
+    .main-content {
+      flex: 1;
+      width: 100%;
+      transition: margin-left 0.2s;
+    }
+    .main-content.with-sidebar { margin-left: var(--sidebar-width); }
+
+    .page {
+      display: none;
+      max-width: 980px;
+      margin: 0 auto;
+      padding: 28px 26px 64px 26px;
+    }
+    .page.active { display: block; }
+
+    /* ================= 1. 登入頁 ================= */
+    #page-login {
+      max-width: 100%;
+      min-height: 80vh;
+      padding: 32px 20px;
+      display: none;
+      justify-content: center;
+      align-items: center;
+    }
+    #page-login.active { display: flex; }
+    .login-card {
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(14px);
+      border-radius: 28px;
+      box-shadow: 0 20px 50px rgba(30, 58, 47, 0.12);
+      width: 100%;
+      max-width: 820px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.7);
+    }
+    .login-visual {
+      background: linear-gradient(160deg, #E2EFF9 0%, #C6E1F5 100%);
+      padding: 40px 32px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+    .brand-header img { height: 44px; object-fit: contain; margin-bottom: 18px; }
+    .login-mascot { width: 100%; max-width: 280px; display: block; }
+    .login-form-side {
+      padding: 42px 36px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .login-title { font-size: 26px; font-weight: 800; color: var(--text-dark); margin-bottom: 6px; }
+    .login-sub { font-size: 13.5px; color: var(--text-muted); margin-bottom: 22px; }
+    .input-group {
+      background: #F6F8F5;
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 12px;
+      border: 1px solid #E3E8E2;
+    }
+    .input-group input {
+      border: none;
+      background: transparent;
+      outline: none;
+      flex: 1;
+      font-size: 14px;
+      color: var(--text-dark);
+    }
+    .login-options {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin: 4px 2px 18px 2px;
+    }
+    .login-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .login-options input[type="checkbox"] { accent-color: #111827; width: 15px; height: 15px; }
+    .btn-primary {
+      width: 100%;
+      background: var(--primary-green);
+      color: #fff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.2s, transform 0.1s;
+    }
+    .btn-primary:hover { background: var(--primary-green-hover); }
+    .btn-primary:active { transform: scale(0.99); }
+    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+    .btn-secondary {
+      width: 100%;
+      background: #F6F8F5;
+      color: var(--primary-green);
+      border: 1.5px solid var(--primary-green);
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 15px;
+      font-weight: 700;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+
+    /* ================= 共用卡片與標題 ================= */
+    .page-title { font-size: 26px; font-weight: 800; color: var(--text-dark); margin-bottom: 18px; }
+    .card {
+      background: var(--card-bg);
+      border-radius: 22px;
+      padding: 20px 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 6px 20px rgba(30, 58, 47, 0.06);
+      position: relative;
+    }
+    .today-card-title { font-size: 16px; font-weight: 800; color: var(--text-dark); margin-bottom: 12px; }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    /* ================= 2. 首頁與 DVD 反彈水滴舞台 ================= */
+    .home-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+    }
+    .home-top h1 { font-size: 26px; font-weight: 800; color: var(--text-dark); }
+    .home-top p { font-size: 14px; color: var(--text-muted); margin-top: 4px; }
+    .bell-btn {
+      background: var(--card-bg);
+      border: 1px solid #E2EAE6;
+      border-radius: 14px;
+      color: var(--text-dark);
+      cursor: pointer;
+      padding: 10px;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .bell-dot {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 8px;
+      height: 8px;
+      background: #EF4444;
+      border-radius: 50%;
+    }
+    .bell-count {
+      position: absolute;
+      top: -6px;
+      right: -6px;
+      min-width: 20px;
+      height: 20px;
+      padding: 0 5px;
+      background: #EF4444;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      border-radius: 99px;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #fff;
+    }
+    .home-banner {
+      border-radius: 22px;
+      height: 200px;
+      overflow: hidden;
+      margin-bottom: 18px;
+      box-shadow: 0 8px 20px rgba(30, 58, 47, 0.1);
+      position: relative;
+      user-select: none;
+    }
+    .home-banner > img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .droplet-arena {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      z-index: 2;
+    }
+    .bouncing-drop {
+      position: absolute;
+      top: 0;
+      left: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      cursor: pointer;
+      will-change: transform;
+      filter: drop-shadow(0 4px 6px rgba(15, 40, 35, 0.25));
+    }
+    .bouncing-drop .drop-svg-wrap { transition: transform 0.15s ease; }
+    .bouncing-drop.boing .drop-svg-wrap { transform: scale(1.16, 0.86); }
+    .bouncing-drop .drop-name-tag {
+      margin-top: -2px;
+      background: rgba(255, 255, 255, 0.88);
+      color: var(--text-dark);
+      font-size: 11px;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: 99px;
+      white-space: nowrap;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.12);
+    }
+    .bouncing-drop.is-me .drop-name-tag {
+      background: var(--primary-green);
+      color: #fff;
+    }
+    .arena-badge {
+      position: absolute;
+      right: 12px;
+      bottom: 10px;
+      z-index: 3;
+      background: rgba(30, 58, 47, 0.62);
+      backdrop-filter: blur(6px);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 99px;
+      pointer-events: none;
+    }
+
+    .today-main {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      padding: 6px 4px;
+    }
+    .drop-circle {
+      width: 72px;
+      height: 72px;
+      border-radius: 50%;
+      background: #B4B8B6;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .drop-shape {
+      width: 32px;
+      height: 32px;
+      background: #A5E8EE;
+      border-radius: 0 50% 50% 50%;
+      transform: rotate(45deg);
+      margin-top: 6px;
+    }
+    .today-number { font-size: 42px; font-weight: 900; color: #111; line-height: 1.1; }
+    .today-number span { font-size: 16px; font-weight: 700; margin-left: 4px; }
+    .today-diff { font-size: 13px; font-weight: 700; color: var(--text-muted); margin-top: 6px; }
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .split-card {
+      background: var(--card-bg);
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.04);
+      cursor: pointer;
+      border: 2px solid transparent;
+      transition: transform 0.15s;
+    }
+    .split-card:hover { transform: translateY(-2px); }
+    .split-card.highlight { border-color: #1D9BF0; }
+    .split-icon {
+      width: 46px;
+      height: 46px;
+      border-radius: 12px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      flex-shrink: 0;
+    }
+    .split-label { font-size: 12.5px; font-weight: 700; color: var(--text-dark); }
+    .split-val { font-size: 24px; font-weight: 900; color: #111; }
+    .split-val span { font-size: 13px; font-weight: 700; }
+
+    .goal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      margin-bottom: 10px;
+    }
+    .goal-title { font-size: 16px; font-weight: 800; color: var(--text-dark); }
+    .goal-pct { font-size: 13px; color: var(--text-muted); font-weight: 600; }
+    .progress-track {
+      width: 100%;
+      height: 12px;
+      background: #E2E7E1;
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--active-blue);
+      border-radius: 99px;
+      transition: width 0.4s ease;
+    }
+    .tip-banner {
+      background: #568EA6;
+      border-radius: 22px;
+      padding: 20px 22px;
+      color: #fff;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 8px 20px rgba(86, 142, 166, 0.28);
+      margin-bottom: 18px;
+    }
+    .tip-banner h3 { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .tip-banner p { font-size: 13.5px; line-height: 1.55; opacity: 0.95; }
+    .tip-banner img { width: 82px; height: 82px; object-fit: contain; }
+
+    /* ================= 主畫面好友與省水排行榜 ================= */
+    .social-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .social-tabs {
+      display: flex;
+      gap: 8px;
+      background: #EDF3F0;
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .social-tab-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 14px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .social-tab-btn.active {
+      background: #fff;
+      color: var(--primary-green);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+    .btn-add-friend {
+      background: var(--primary-green);
+      color: #fff;
+      border: none;
+      border-radius: 11px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn-add-friend:hover { background: var(--primary-green-hover); }
+
+    .rank-list { display: flex; flex-direction: column; gap: 10px; }
+    .rank-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: #F7FAF8;
+      border: 1px solid #E2EBE6;
+      border-radius: 16px;
+      padding: 12px 16px;
+    }
+    .rank-row.is-me { background: #EAF6EF; border-color: #9DD0B2; }
+    .rank-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .rank-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: #E2EBE6;
+      color: var(--text-dark);
+      font-size: 13px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .rank-num.top1 { background: #FDE047; color: #854D0E; }
+    .rank-num.top2 { background: #E2E8F0; color: #334155; }
+    .rank-num.top3 { background: #FED7AA; color: #9A3412; }
+    .mini-drop-slot {
+      width: 46px;
+      height: 42px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .rank-name {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--text-dark);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .me-chip {
+      background: var(--primary-green);
+      color: #fff;
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 99px;
+      font-weight: 700;
+    }
+    .rank-sub { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .rank-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .rank-score { text-align: right; }
+    .rank-score strong { display: block; font-size: 16px; font-weight: 900; color: var(--primary-green); }
+    .rank-score small { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+    .btn-del-friend {
+      background: #FFF1F2;
+      color: #E11D48;
+      border: 1px solid #FECDD3;
+      border-radius: 9px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 真實使用者好友搜尋清單 */
+    .user-pick-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 240px;
+      overflow-y: auto;
+      margin-bottom: 14px;
+    }
+    .user-pick-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #fff;
+      border: 1px solid #DCE4DF;
+      border-radius: 12px;
+      padding: 8px 12px;
+      gap: 10px;
+    }
+    .btn-quick-add {
+      background: var(--primary-green);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn-quick-add:disabled {
+      background: #CBD7D1;
+      color: #5C6B64;
+      cursor: default;
+    }
+
+    /* ================= 3. 每日紀錄頁 ================= */
+    .controls-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+    .date-bar {
+      background: #F6F8F5;
+      border-radius: 16px;
+      padding: 8px 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 14.5px;
+      color: var(--text-dark);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+      min-width: 280px;
+    }
+    .date-btn {
+      background: #fff;
+      border: 1px solid #DDE5DF;
+      border-radius: 10px;
+      cursor: pointer;
+      color: var(--text-dark);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 34px;
+      height: 34px;
+      outline: none;
+      transition: background 0.15s;
+    }
+    .date-btn:hover { background: #E6EFEA; }
+    .date-trigger-btn {
+      background: transparent;
+      border: none;
+      border-radius: 10px;
+      padding: 6px 10px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text-dark);
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+      transition: background 0.15s;
+    }
+    .date-trigger-btn:hover { background: #E6EFEA; }
+    .today-jump-btn {
+      background: #E4F0EC;
+      color: var(--primary-green);
+      border: 1px solid #C6DFD5;
+      border-radius: 10px;
+      padding: 7px 13px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .today-jump-btn:hover { background: #D2E7DF; }
+    .today-jump-btn:active { transform: scale(0.96); }
+    .sub-tabs { display: flex; gap: 10px; }
+    .sub-tab {
+      background: #F6F8F5;
+      border: none;
+      border-radius: 12px;
+      padding: 10px 22px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    .sub-tab.active {
+      background: var(--active-blue);
+      color: #fff;
+      box-shadow: 0 4px 10px rgba(70, 130, 155, 0.25);
+    }
+
+    .list-card {
+      background: var(--card-bg);
+      border-radius: 20px;
+      padding: 8px 20px;
+      margin-bottom: 16px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.04);
+    }
+    .habit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 15px 0;
+      border-bottom: 1px solid #E5ECE9;
+    }
+    .habit-row:last-child { border-bottom: none; }
+    .habit-left { display: flex; align-items: center; gap: 14px; }
+    .habit-left img { width: 46px; height: 46px; object-fit: contain; }
+    .habit-name { font-size: 15.5px; font-weight: 700; color: var(--text-dark); }
+    .habit-sub { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+    .stepper {
+      display: flex;
+      align-items: center;
+      background: #F8FAF7;
+      border: 1px solid #DDE5DF;
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .stepper button {
+      width: 36px;
+      height: 36px;
+      border: none;
+      background: transparent;
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text-dark);
+      cursor: pointer;
+    }
+    .stepper button:hover { background: #E6EFEA; }
+    .stepper span {
+      width: 38px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 800;
+      color: #111;
+      border-left: 1px solid #E5ECE9;
+      border-right: 1px solid #E5ECE9;
+    }
+
+    /* 洗澡時間拉條專屬樣式 */
+    .habit-row.slider-row { flex-direction: column; align-items: stretch; gap: 12px; }
+    .slider-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .slider-value-pill {
+      background: var(--green-pill-bg);
+      color: var(--primary-green);
+      padding: 5px 12px;
+      border-radius: 99px;
+      font-size: 13.5px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+    .slider-value-pill.zero { background: #F1F5F3; color: var(--text-muted); }
+    .slider-control-wrap { padding: 2px 0; }
+    .water-range {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 8px;
+      border-radius: 99px;
+      background: #DCE6E0;
+      outline: none;
+      cursor: pointer;
+      display: block;
+    }
+    .water-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--primary-green);
+      border: 3px solid #fff;
+      box-shadow: 0 2px 6px rgba(38, 84, 58, 0.35);
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .water-range::-webkit-slider-thumb:active { transform: scale(1.12); }
+    .water-range::-moz-range-thumb {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: var(--primary-green);
+      border: 3px solid #fff;
+      box-shadow: 0 2px 6px rgba(38, 84, 58, 0.35);
+      cursor: pointer;
+    }
+    .slider-ticks {
+      position: relative;
+      height: 20px;
+      margin: 8px 11px 0 11px;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .slider-ticks span { position: absolute; top: 0; transform: translateX(-50%); white-space: nowrap; }
+    .slider-ticks span.tick-start { left: 0%; transform: translateX(-11px); }
+    .slider-ticks span.tick-end { left: 100%; transform: translateX(calc(-100% + 11px)); }
+
+    /* 飲食用水雙欄卡片 */
+    .meals-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .meal-card { background: #fff; border-radius: 18px; padding: 16px 18px; box-shadow: 0 4px 14px rgba(0,0,0,0.04); }
+    .meal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    .meal-title { display: flex; align-items: center; gap: 8px; font-size: 16px; font-weight: 800; color: var(--text-dark); }
+    .meal-title img { width: 26px; height: 26px; object-fit: contain; }
+    .meal-total { font-size: 17px; font-weight: 900; color: var(--primary-green); }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .food-chip {
+      background: #F4F7F5;
+      border: 1px solid #E0E7E2;
+      border-radius: 99px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: #4B5B53;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .food-chip.selected {
+      background: var(--green-pill-bg);
+      border-color: #8AC4A1;
+      color: var(--primary-green);
+      font-weight: 700;
+    }
+    .custom-chip-btn {
+      background: #fff;
+      border: 1px dashed #6B9AC4;
+      color: #3672A4;
+      border-radius: 99px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .leftover-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-muted); margin-top: 8px; }
+    .status-pill, .ratio-pill {
+      padding: 4px 11px;
+      border-radius: 99px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid #E0E7E2;
+      background: #F6F8F5;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .status-pill.finished.active { background: var(--green-pill-bg); color: var(--primary-green); border-color: #8AC4A1; }
+    .status-pill.leftover.active, .ratio-pill.active { background: var(--orange-bg); color: var(--orange-warn); border-color: #F3B895; }
+    .meal-note { font-size: 12px; margin-top: 10px; font-weight: 600; }
+    .meal-note.good { color: #2E8B57; }
+    .meal-note.warn { color: var(--orange-warn); }
+
+    .summary-bar {
+      background: rgba(235, 245, 252, 0.95);
+      border: 1.5px solid #fff;
+      border-radius: 16px;
+      padding: 14px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    .summary-bar span:first-child { font-size: 14px; font-weight: 700; color: var(--text-dark); }
+    .summary-bar span:last-child { font-size: 20px; font-weight: 900; color: var(--primary-green); }
+
+    .dashed-add-btn {
+      width: 100%;
+      background: rgba(255,255,255,0.65);
+      border: 1.5px dashed #6B9AC4;
+      color: #2B628F;
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    .other-total-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px 16px 8px;
+      font-weight: 800;
+      color: var(--text-dark);
+    }
+    .other-total-row span:last-child { font-size: 22px; }
+
+    /* ================= 4. 數據分析頁 ================= */
+    .bar-chart-box {
+      position: relative;
+      height: 220px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: space-around;
+      padding: 32px 12px 0 42px;
+      border-bottom: 1.5px solid #D5DFDA;
+      margin-bottom: 10px;
+    }
+    .y-axis {
+      position: absolute;
+      left: 0;
+      top: 20px;
+      bottom: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .bar-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      height: 100%;
+      justify-content: flex-end;
+      position: relative;
+    }
+    .bar-item {
+      width: 60%;
+      max-width: 34px;
+      background: #B8D8BA;
+      border-radius: 8px 8px 2px 2px;
+      transition: height 0.35s ease;
+    }
+    .bar-item.today { background: #2D6F3E; }
+    .bar-tooltip {
+      position: absolute;
+      top: -28px;
+      background: #2D6F3E;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 800;
+      padding: 3px 7px;
+      border-radius: 8px;
+      white-space: nowrap;
+      z-index: 2;
+    }
+    .x-axis {
+      display: flex;
+      justify-content: space-around;
+      padding: 0 12px 0 42px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-dark);
+    }
+    .x-axis span { flex: 1; text-align: center; }
+
+    .donut-wrap { display: flex; align-items: center; justify-content: space-around; padding: 16px 0; }
+    .donut-ring {
+      width: 146px;
+      height: 146px;
+      border-radius: 50%;
+      background: #E2E7E1;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+    .donut-hole {
+      width: 96px;
+      height: 96px;
+      background: #fff;
+      border-radius: 50%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+    }
+    .donut-hole small { font-size: 12px; color: var(--text-muted); }
+    .donut-hole strong { font-size: 18px; font-weight: 900; color: #111; }
+    .legend-list { display: flex; flex-direction: column; gap: 10px; }
+    .legend-item { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--text-dark); }
+    .legend-dot { width: 12px; height: 12px; border-radius: 50%; }
+
+    .detail-list { display: flex; flex-direction: column; gap: 10px; }
+    .detail-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      background: #F7FAF8;
+      border: 1px solid #E2EBE6;
+      border-radius: 14px;
+      padding: 12px 16px;
+      gap: 10px;
+    }
+    .detail-date { font-size: 14px; font-weight: 800; color: var(--text-dark); }
+    .detail-pills { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--text-muted); }
+    .detail-pills span { background: #fff; border: 1px solid #E1EAE6; padding: 3px 10px; border-radius: 99px; }
+    .detail-total { font-size: 15px; font-weight: 900; color: var(--primary-green); }
+    .empty-state {
+      text-align: center;
+      padding: 28px 16px;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      background: #F7FAF8;
+      border-radius: 16px;
+      border: 1px dashed #CBD7D1;
+    }
+
+    /* ================= 5. 獎章分頁 & 6. 我的分頁 ================= */
+    .profile-banner {
+      background: linear-gradient(135deg, #558DA5 0%, #96C5DF 100%);
+      border-radius: 24px;
+      padding: 22px 26px;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+      color: #fff;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 24px rgba(85, 141, 165, 0.25);
+    }
+    .profile-avatar-slot {
+      width: 132px;
+      height: 118px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .profile-banner > div { flex: 1; min-width: 0; }
+    .lv-action-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin: 8px 0 12px 0;
+    }
+    .lv-badge {
+      display: inline-block;
+      background: #334E68;
+      padding: 4px 14px;
+      border-radius: 99px;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .btn-customize-drop {
+      background: rgba(255, 255, 255, 0.22);
+      border: 1.5px solid rgba(255, 255, 255, 0.55);
+      color: #fff;
+      padding: 4px 12px;
+      border-radius: 99px;
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, transform 0.1s;
+    }
+    .btn-customize-drop:hover { background: rgba(255, 255, 255, 0.34); }
+    .btn-customize-drop:active { transform: scale(0.96); }
+
+    .xp-track {
+      width: 100%;
+      max-width: 240px;
+      height: 11px;
+      background: #E2E7E1;
+      border-radius: 99px;
+      overflow: hidden;
+      border: 1px solid #334E68;
+    }
+    .xp-fill { width: 0%; height: 100%; background: #334E68; transition: width 0.3s ease; }
+
+    /* 水滴調色盤樣式 */
+    .color-mode-bar {
+      display: inline-flex;
+      background: #EDF3F0;
+      padding: 4px;
+      border-radius: 12px;
+      gap: 4px;
+      margin-bottom: 14px;
+    }
+    .color-mode-btn {
+      border: none;
+      background: transparent;
+      padding: 7px 16px;
+      border-radius: 9px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+    .color-mode-btn.active {
+      background: #fff;
+      color: var(--primary-green);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.06);
+    }
+    .picker-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .color-picker-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #fff;
+      border: 1px solid #DDE7E2;
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .color-picker-item input[type="color"] {
+      width: 34px;
+      height: 28px;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      padding: 0;
+    }
+    .preset-swatches { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 16px; }
+    .swatch-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 2.5px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .swatch-btn:hover { transform: scale(1.12); }
+
+    /* 每日提醒開關樣式 */
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #E5ECE9;
+      gap: 12px;
+    }
+    .setting-row:last-of-type { border-bottom: none; }
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 28px;
+      flex-shrink: 0;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; }
+    .toggle-slider {
+      position: absolute;
+      cursor: pointer;
+      inset: 0;
+      background-color: #CBD7D1;
+      transition: 0.25s;
+      border-radius: 99px;
+    }
+    .toggle-slider::before {
+      position: absolute;
+      content: "";
+      height: 22px;
+      width: 22px;
+      left: 3px;
+      bottom: 3px;
+      background-color: #fff;
+      transition: 0.25s;
+      border-radius: 50%;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.18);
+    }
+    .toggle-switch input:checked + .toggle-slider { background-color: var(--primary-green); }
+    .toggle-switch input:checked + .toggle-slider::before { transform: translateX(22px); }
+    .time-input {
+      background: #F6F8F5;
+      border: 1px solid #D4E0DA;
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 13.5px;
+      font-weight: 700;
+      color: var(--text-dark);
+      outline: none;
+    }
+
+    .badges-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      text-align: center;
+      margin-top: 14px;
+    }
+    .badge-item {
+      background: #F7FAF8;
+      border-radius: 16px;
+      padding: 18px 10px;
+      border: 1px solid #E5ECE9;
+    }
+    .badge-item img {
+      width: 72px;
+      height: 72px;
+      object-fit: contain;
+      margin-bottom: 8px;
+      opacity: 0.4;
+      filter: grayscale(65%);
+      transition: all 0.3s;
+    }
+    .badge-item.unlocked img { opacity: 1; filter: none; }
+    .badge-item p { font-size: 13px; font-weight: 700; color: var(--text-dark); line-height: 1.4; }
+    .mission-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 14px 0;
+      border-bottom: 1px solid #E5ECE9;
+    }
+    .mission-row:last-child { border-bottom: none; }
+    .mission-info { flex: 1; }
+    .mission-info h4 { font-size: 14.5px; font-weight: 800; color: var(--text-dark); }
+    .mission-info span { font-size: 12.5px; color: var(--text-muted); display: block; margin: 4px 0 8px 0; }
+    .mission-done-tag {
+      background: var(--green-pill-bg);
+      color: var(--primary-green);
+      font-size: 11.5px;
+      font-weight: 800;
+      padding: 3px 9px;
+      border-radius: 99px;
+      white-space: nowrap;
+    }
+
+    .account-info-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #E5ECE9;
+      font-size: 14px;
+      gap: 10px;
+    }
+    .account-info-row:last-of-type { border-bottom: none; margin-bottom: 12px; }
+    .account-info-row span:first-child { color: var(--text-muted); font-weight: 600; }
+    .account-info-row span:last-child { color: var(--text-dark); font-weight: 800; }
+
+    .btn-logout {
+      width: 100%;
+      background: #FFF5F5;
+      color: #D92D20;
+      border: 1.5px solid #FECDCA;
+      border-radius: 14px;
+      padding: 13px;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    .btn-logout:hover { background: #FEE4E2; }
+
+    /* ================= 手機版底部導覽列 ================= */
+    .bottom-nav {
+      display: none;
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 70px;
+      background: #F7F9F6;
+      border-top: 1px solid #E2E8E4;
+      justify-content: space-around;
+      align-items: center;
+      z-index: 30;
+    }
+    .nav-btn {
+      background: none;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      color: #7E8C85;
+      font-size: 11px;
+      font-weight: 500;
+      cursor: pointer;
+      padding: 6px 10px;
+    }
+    .nav-btn svg { width: 22px; height: 22px; stroke-width: 1.8; }
+    .nav-btn.active { color: var(--primary-green); font-weight: 800; }
+    .nav-btn.active svg { stroke-width: 2.7; transform: scale(1.06); }
+
+    /* ================= 彈出視窗與月曆 ================= */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(30, 41, 35, 0.55);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      padding: 20px;
+      z-index: 50;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #F6F8F5;
+      width: 100%;
+      max-width: 420px;
+      border-radius: 22px;
+      padding: 24px 22px;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.25);
+      max-height: 85vh;
+      overflow-y: auto;
+    }
+    .modal-box h3 { font-size: 18px; font-weight: 800; color: var(--text-dark); margin-bottom: 14px; }
+    .modal-label { font-size: 13px; font-weight: 700; color: var(--text-dark); margin-bottom: 6px; display: block; }
+    .modal-input {
+      width: 100%;
+      background: #fff;
+      border: 1px solid #DCE4DF;
+      border-radius: 12px;
+      padding: 11px 14px;
+      font-size: 14px;
+      margin-bottom: 12px;
+      outline: none;
+    }
+    .modal-input:focus { border-color: var(--active-blue); }
+    .estimate-hint {
+      font-size: 12px;
+      font-weight: 600;
+      min-height: 18px;
+      margin-top: -6px;
+      margin-bottom: 14px;
+      color: #2E8B57;
+      line-height: 1.4;
+    }
+    .estimate-hint.muted { color: var(--text-muted); }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+    .btn-cancel {
+      background: #fff;
+      border: 1px solid #DCE4DF;
+      color: var(--text-dark);
+      border-radius: 12px;
+      padding: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn-confirm {
+      background: var(--primary-green);
+      border: none;
+      color: #fff;
+      border-radius: 12px;
+      padding: 11px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 月曆視窗專屬樣式 */
+    .cal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .cal-month-title { font-size: 17px; font-weight: 800; color: var(--text-dark); }
+    .cal-weekdays {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      text-align: center;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 16px; }
+    .cal-day {
+      height: 42px;
+      border: none;
+      background: #fff;
+      border-radius: 12px;
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--text-dark);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      transition: all 0.15s;
+    }
+    .cal-day:hover { background: #E6EFEA; }
+    .cal-day.empty { background: transparent; cursor: default; pointer-events: none; }
+    .cal-day.today { border: 1.5px solid var(--active-blue); color: var(--active-blue); background: #EDF6FA; }
+    .cal-day.selected { background: var(--primary-green); color: #fff; border-color: var(--primary-green); }
+    .cal-day .record-dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #2E8B57;
+      position: absolute;
+      bottom: 4px;
+    }
+    .cal-day.selected .record-dot { background: #A5E8EE; }
+    .cal-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 14px;
+      justify-content: center;
+    }
+    .cal-legend span { display: flex; align-items: center; gap: 5px; }
+
+    .toast {
+      position: fixed;
+      top: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-80px);
+      background: var(--primary-green);
+      color: #fff;
+      padding: 11px 22px;
+      border-radius: 99px;
+      font-size: 13.5px;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.2);
+      transition: transform 0.3s ease;
+      z-index: 60;
+      white-space: nowrap;
+    }
+    .toast.show { transform: translateX(-50%) translateY(0); }
+
+    /* ================= 響應式斷點（平板／手機） ================= */
+    @media (max-width: 820px) {
+      html { zoom: 1; }
+      .sidebar.visible { display: none; }
+      .main-content.with-sidebar { margin-left: 0; }
+      .bottom-nav.visible { display: flex; }
+      .page { padding: 20px 16px 96px 16px; }
+      .grid-2, .meals-grid, .login-card { grid-template-columns: 1fr; }
+      .login-visual { padding: 28px 20px 16px 20px; }
+      .login-form-side { padding: 24px 22px 32px 22px; }
+      .date-bar { width: 100%; min-width: 0; gap: 6px; padding: 8px 10px; }
+      .date-trigger-btn { font-size: 13.5px; padding: 6px; }
+      .sub-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, 1fr); }
+      .sub-tab { padding: 10px 0; text-align: center; }
+      .profile-banner { padding: 18px 16px; gap: 14px; }
+      .profile-avatar-slot { width: 102px; height: 92px; }
+      .home-banner { height: 175px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="toast" class="toast">已成功加入今日紀錄！</div>
+
+<div class="app-layout">
+  <!-- ================= 桌機版左側導覽列 ================= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <img src="images/brand_logo.png" alt="滴滴計較">
+    </div>
+    <nav class="sidebar-nav">
+      <button class="side-btn active" data-target="home" onclick="switchTab('home')">
+        <i data-lucide="home"></i><span>首頁總覽</span>
+      </button>
+      <button class="side-btn" data-target="record" onclick="switchTab('record')">
+        <i data-lucide="clipboard-list"></i><span>每日紀錄</span>
+      </button>
+      <button class="side-btn" data-target="analysis" onclick="switchTab('analysis')">
+        <i data-lucide="bar-chart-2"></i><span>數據分析</span>
+      </button>
+      <button class="side-btn" data-target="achievement" onclick="switchTab('achievement')">
+        <i data-lucide="award"></i><span>獎章任務</span>
+      </button>
+      <button class="side-btn" data-target="profile" onclick="switchTab('profile')">
+        <i data-lucide="user"></i><span>我的帳戶</span>
+      </button>
+    </nav>
+    <div class="sidebar-user" onclick="switchTab('profile')">
+      <div class="sidebar-avatar-slot" id="sidebar-droplet-slot"></div>
+      <div>
+        <div id="sidebar-username">水滴夥伴</div>
+        <div style="font-size:11px; color:var(--text-muted);" id="sidebar-lv">Lv.1</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ================= 主內容區 ================= -->
+  <main class="main-content" id="main-content">
+
+    <!-- 1. 登入頁 -->
+    <section id="page-login" class="page active">
+      <div class="login-card">
+        <div class="login-visual">
+          <div class="brand-header">
+            <img src="images/brand_logo.png" alt="滴滴計較">
+          </div>
+          <img src="images/logo_mascot.png" alt="水滴吉祥物" class="login-mascot">
+        </div>
+        <div class="login-form-side">
+          <h2 class="login-title" id="auth-title">歡迎回來</h2>
+          <p class="login-sub" id="auth-sub">登入雲端帳號，跨裝置同步每日水足跡</p>
+
+          <div class="input-group">
+            <i data-lucide="user" size="18" color="#52635B"></i>
+            <input type="text" id="login-username" placeholder="請輸入使用者名稱">
+          </div>
+          <div class="input-group">
+            <i data-lucide="mail" size="18" color="#52635B"></i>
+            <input type="email" id="login-email" placeholder="電子郵件（選填）">
+          </div>
+          <div class="input-group">
+            <i data-lucide="lock" size="18" color="#52635B"></i>
+            <input type="password" id="login-pwd" placeholder="密碼">
+            <i data-lucide="eye" size="18" color="#52635B" style="cursor:pointer" onclick="togglePwd()"></i>
+          </div>
+
+          <div class="login-options">
+            <label><input type="checkbox" id="remember-me-check" checked> 記住我</label>
+            <span style="color:var(--primary-green); font-weight:700; cursor:pointer;" onclick="showToast('請聯絡管理員或重新註冊帳號')">忘記密碼 ？</span>
+          </div>
+
+          <button class="btn-primary" id="auth-submit-btn" onclick="handleLogin()">登入</button>
+          <button class="btn-secondary" id="auth-switch-btn" onclick="toggleAuthMode()">註冊新帳號</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. 首頁 -->
+    <section id="page-home" class="page">
+      <div class="home-top">
+        <div>
+          <h1>嗨，<span id="display-username-greeting">水滴夥伴</span>！👋</h1>
+          <p>一起從日常開始節約用水！</p>
+        </div>
+        <button class="bell-btn" onclick="handleBellClick()">
+          <i data-lucide="bell" size="22"></i>
+          <span class="bell-dot" id="home-bell-dot"></span>
+          <span class="bell-count" id="home-bell-count">0</span>
+        </button>
+      </div>
+
+      <!-- 瀑布橫幅 + DVD 反彈水滴游樂場 -->
+      <div class="home-banner">
+        <img src="images/home_banner_bg.png" alt="瀑布背景">
+        <div class="droplet-arena" id="droplet-arena"></div>
+        <div class="arena-badge" id="arena-count-badge">💧 1 隻水滴彈跳中</div>
+      </div>
+
+      <div class="grid-2">
+        <div>
+          <div class="card">
+            <div class="today-card-title">今日水足跡（<span id="home-today-date-label"></span>）</div>
+            <div class="today-main">
+              <div class="drop-circle"><div class="drop-shape"></div></div>
+              <div>
+                <div class="today-number"><span id="home-total-num" style="font-size:42px;margin:0;">0</span><span>L</span></div>
+                <div class="today-diff" id="home-diff-text">尚未開始今日紀錄</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="split-grid">
+            <div class="split-card highlight" onclick="switchTab('record', 'living')">
+              <div class="split-icon" style="background:#D9EEF7; color:#1E3A2F;">
+                <i data-lucide="cloud-rain" size="26"></i>
+              </div>
+              <div>
+                <div class="split-label">直接用水</div>
+                <div class="split-val"><span id="home-direct-num" style="font-size:24px;">0</span> <span>L</span></div>
+              </div>
+            </div>
+            <div class="split-card" onclick="switchTab('record', 'food')">
+              <div class="split-icon" style="background:#E3E5E4; color:#1E3A2F;">
+                <i data-lucide="utensils" size="24"></i>
+              </div>
+              <div>
+                <div class="split-label">虛擬水</div>
+                <div class="split-val"><span id="home-virtual-num" style="font-size:24px;">0</span> <span>L</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <div class="goal-header">
+              <div class="goal-title">本週節水目標</div>
+              <div class="goal-pct" id="home-goal-pct">已完成 0%</div>
+            </div>
+            <div class="progress-track">
+              <div class="progress-fill" id="home-goal-bar" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <div class="tip-banner">
+            <div>
+              <h3>提醒<span id="display-username-tip">水滴夥伴</span></h3>
+              <p>洗澡時間縮短 2 分鐘<br>約可節省 20 L 的用水！</p>
+            </div>
+            <img src="images/tip_mascot.png" alt="小水滴提醒">
+          </div>
+        </div>
+      </div>
+
+      <!-- 主畫面：好友列表與省水排行榜 -->
+      <div class="card">
+        <div class="social-header">
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div class="today-card-title" style="margin:0;">好友與省水排行榜</div>
+            <div class="social-tabs">
+              <button class="social-tab-btn active" id="social-tab-rank" onclick="switchSocialTab('rank')">🏆 省水排行榜</button>
+              <button class="social-tab-btn" id="social-tab-list" onclick="switchSocialTab('list')">👥 好友列表 (<span id="friend-count-num">0</span>)</button>
+            </div>
+          </div>
+          <button class="btn-add-friend" onclick="openAddFriendModal()">
+            <i data-lucide="user-plus" size="16"></i> 加入好友
+          </button>
+        </div>
+
+        <div id="social-rank-view" class="rank-list"></div>
+        <div id="social-list-view" class="rank-list" style="display:none;"></div>
+      </div>
+    </section>
+
+    <!-- 3. 每日紀錄頁 -->
+    <section id="page-record" class="page">
+      <h2 class="page-title">每日紀錄</h2>
+
+      <div class="controls-bar">
+        <div class="date-bar">
+          <button class="date-btn" title="前一天" onclick="changeDate(-1)"><i data-lucide="chevron-left" size="20"></i></button>
+          <button class="date-trigger-btn" title="點擊開啟月曆選擇日期" onclick="openCalendarModal()">
+            <i data-lucide="calendar" size="18"></i>
+            <span id="current-date-text"></span>
+          </button>
+          <button class="date-btn" title="明天" onclick="changeDate(1)"><i data-lucide="chevron-right" size="20"></i></button>
+          <button class="today-jump-btn" onclick="jumpToToday()">今天</button>
+        </div>
+
+        <div class="sub-tabs">
+          <button class="sub-tab active" id="tab-btn-living" onclick="switchRecordCategory('living')">生活用水</button>
+          <button class="sub-tab" id="tab-btn-food" onclick="switchRecordCategory('food')">飲食用水</button>
+          <button class="sub-tab" id="tab-btn-other" onclick="switchRecordCategory('other')">其他</button>
+        </div>
+      </div>
+
+      <!-- 子分頁 A：生活用水 -->
+      <div id="cat-living">
+        <div class="list-card" id="living-list"></div>
+        <div class="summary-bar">
+          <span>當日生活用水總計</span>
+          <span id="living-total-text">0 L</span>
+        </div>
+        <button class="btn-primary save-day-btn" onclick="saveCurrentDay()">
+          <i data-lucide="plus-circle" size="20"></i> 加入紀錄
+        </button>
+      </div>
+
+      <!-- 子分頁 B：飲食用水 -->
+      <div id="cat-food" style="display:none;">
+        <div class="meals-grid" id="meals-container"></div>
+        <div class="summary-bar">
+          <span>當日飲食用水總計（含剩食耗水）</span>
+          <span id="food-total-text">0 L</span>
+        </div>
+        <button class="btn-primary save-day-btn" onclick="saveCurrentDay()">
+          <i data-lucide="plus-circle" size="20"></i> 加入紀錄
+        </button>
+      </div>
+
+      <!-- 子分頁 C：其他（隱形水） -->
+      <div id="cat-other" style="display:none;">
+        <div class="list-card" id="other-list"></div>
+        <button class="dashed-add-btn" onclick="openCustomModal('other')">＋ 自訂其他項目</button>
+        <div class="other-total-row">
+          <span>自動計算消耗：</span>
+          <span id="other-total-text">0 L</span>
+        </div>
+        <button class="btn-primary save-day-btn" onclick="saveCurrentDay()">
+          <i data-lucide="plus-circle" size="20"></i> 加入紀錄
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. 數據分析頁 -->
+    <section id="page-analysis" class="page">
+      <h2 class="page-title">數據分析</h2>
+
+      <div class="controls-bar">
+        <div class="sub-tabs">
+          <button class="sub-tab" id="range-btn-day" onclick="switchRange('day')">日</button>
+          <button class="sub-tab active" id="range-btn-week" onclick="switchRange('week')">週</button>
+          <button class="sub-tab" id="range-btn-month" onclick="switchRange('month')">月</button>
+        </div>
+
+        <div class="date-bar">
+          <button class="date-btn" title="上一區間" onclick="shiftAnalysisRange(-1)"><i data-lucide="chevron-left" size="20"></i></button>
+          <span id="analysis-range-text"></span>
+          <button class="date-btn" title="下一區間" onclick="shiftAnalysisRange(1)"><i data-lucide="chevron-right" size="20"></i></button>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="today-card-title" id="chart-main-title">每日用水量（L）</div>
+          <div class="bar-chart-box" id="analysis-bars">
+            <div class="y-axis" id="chart-y-axis">
+              <span>700</span><span>600</span><span>500</span><span>400</span><span>300</span><span>200</span><span>0</span>
+            </div>
+          </div>
+          <div class="x-axis" id="chart-x-axis"></div>
+        </div>
+
+        <div class="card">
+          <div class="today-card-title" id="donut-main-title">本週用水結構</div>
+          <div class="donut-wrap">
+            <div class="donut-ring" id="analysis-donut-ring">
+              <div class="donut-hole">
+                <small>總計</small>
+                <strong id="analysis-sum-text">0 L</strong>
+              </div>
+            </div>
+            <div class="legend-list" id="analysis-legend-list">
+              <div class="legend-item"><span class="legend-dot" style="background:#2D6F3E;"></span>生活 0%</div>
+              <div class="legend-item"><span class="legend-dot" style="background:#7AC5D8;"></span>飲食 0%</div>
+              <div class="legend-item"><span class="legend-dot" style="background:#A6C898;"></span>其他 0%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="today-card-title" id="detail-list-title">詳細紀錄明細</div>
+        <div class="detail-list" id="analysis-detail-list"></div>
+      </div>
+    </section>
+
+    <!-- 5. 獎章分頁（我的徽章 + 5 項節水任務） -->
+    <section id="page-achievement" class="page">
+      <h2 class="page-title">獎章與任務</h2>
+
+      <div class="card">
+        <div class="goal-header">
+          <div class="today-card-title" style="margin:0;">我的徽章</div>
+          <div class="goal-pct" id="badge-count-text">已獲得 0 / 3（每枚 +200 XP）</div>
+        </div>
+        <div class="badges-grid">
+          <div class="badge-item" id="badge-1">
+            <img src="images/badge_streak_3d.png" alt="連續紀錄3天">
+            <p>連續紀錄<br>3 天</p>
+          </div>
+          <div class="badge-item" id="badge-2">
+            <img src="images/badge_saver_500l.png" alt="節水達人">
+            <p>節水達人<br>省下 500 L</p>
+          </div>
+          <div class="badge-item" id="badge-3">
+            <img src="images/badge_eco_3.png" alt="環保行動">
+            <p>環保行動<br>完成 3 項</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="goal-header">
+          <div class="today-card-title" style="margin:0;">節水任務</div>
+          <div class="goal-pct" id="mission-summary-text">已完成 0 / 5</div>
+        </div>
+        <div id="missions-list"></div>
+      </div>
+    </section>
+
+    <!-- 6. 我的分頁（客製水滴哥 + LV旁自訂顏色 + 每日提醒 + 帳戶管理） -->
+    <section id="page-profile" class="page">
+      <h2 class="page-title">我的</h2>
+
+      <div class="profile-banner">
+        <div class="profile-avatar-slot" id="profile-droplet-slot"></div>
+        <div>
+          <div style="font-size:22px; font-weight:800;"><span id="display-username-badge">水滴夥伴</span>水滴哥</div>
+          <div class="lv-action-row">
+            <div class="lv-badge" id="user-lv">Lv.1</div>
+            <button class="btn-customize-drop" onclick="openColorModal()">🎨 自訂顏色</button>
+          </div>
+          <div class="xp-track"><div class="xp-fill" id="user-xp-bar" style="width:0%;"></div></div>
+          <div style="font-size:12.5px; margin-top:6px; opacity:0.95;" id="user-xp-text">累計值 0 / 500</div>
+        </div>
+      </div>
+
+      <!-- 提醒設定 -->
+      <div class="card">
+        <div class="today-card-title">🔔 提醒設定</div>
+        <div class="setting-row">
+          <div>
+            <div style="font-size:15px; font-weight:800; color:var(--text-dark);">每日節水與紀錄提醒</div>
+            <div style="font-size:12.5px; color:var(--text-muted); margin-top:2px;" id="reminder-status-desc">已開啟，每天 20:00 提醒你紀錄今日水足跡</div>
+          </div>
+          <label class="toggle-switch">
+            <input type="checkbox" id="daily-reminder-toggle" checked onchange="toggleDailyReminder()">
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div class="setting-row" id="reminder-time-row">
+          <span style="font-size:14px; font-weight:700; color:var(--text-muted);">提醒時間</span>
+          <input type="time" id="daily-reminder-time" class="time-input" value="20:00" onchange="updateReminderTime()">
+        </div>
+      </div>
+
+      <!-- 帳戶管理 -->
+      <div class="card">
+        <div class="today-card-title">帳戶管理</div>
+        <div class="account-info-row">
+          <span>使用者名稱</span>
+          <span id="profile-account-name">水滴夥伴</span>
+        </div>
+        <div class="account-info-row">
+          <span>電子郵件</span>
+          <span id="profile-account-email">未填寫</span>
+        </div>
+        <div class="account-info-row">
+          <span>已累積紀錄天數</span>
+          <span id="profile-saved-days">0 天</span>
+        </div>
+        <div class="account-info-row">
+          <span>雲端同步狀態</span>
+          <span id="cloud-sync-status" style="color:#2E8B57;">● Supabase 已連線</span>
+        </div>
+        <button class="btn-logout" onclick="handleLogout()">登出</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<!-- ================= 手機版底部導覽列 ================= -->
+<nav class="bottom-nav" id="bottom-nav">
+  <button class="nav-btn active" data-target="home" onclick="switchTab('home')">
+    <i data-lucide="home"></i><span>首頁</span>
+  </button>
+  <button class="nav-btn" data-target="record" onclick="switchTab('record')">
+    <i data-lucide="clipboard-list"></i><span>紀錄</span>
+  </button>
+  <button class="nav-btn" data-target="analysis" onclick="switchTab('analysis')">
+    <i data-lucide="bar-chart-2"></i><span>分析</span>
+  </button>
+  <button class="nav-btn" data-target="achievement" onclick="switchTab('achievement')">
+    <i data-lucide="award"></i><span>獎章</span>
+  </button>
+  <button class="nav-btn" data-target="profile" onclick="switchTab('profile')">
+    <i data-lucide="user"></i><span>我的</span>
+  </button>
+</nav>
+
+<!-- ================= 自訂水滴哥顏色彈出視窗 ================= -->
+<div class="modal-backdrop" id="color-modal" onclick="if(event.target===this) closeColorModal()">
+  <div class="modal-box">
+    <h3>🎨 自訂水滴哥顏色</h3>
+    <div style="display:flex; justify-content:center; margin-bottom:14px;">
+      <div id="color-modal-preview" style="width:124px; height:112px; display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#558DA5,#96C5DF); border-radius:20px;"></div>
+    </div>
+
+    <div class="color-mode-bar">
+      <button class="color-mode-btn" id="mode-solid-btn" onclick="setDropletMode('solid')">單色</button>
+      <button class="color-mode-btn active" id="mode-gradient-btn" onclick="setDropletMode('gradient')">漸層色</button>
+    </div>
+
+    <div class="picker-row">
+      <label class="color-picker-item">
+        <span id="color1-label">上方漸層色</span>
+        <input type="color" id="droplet-color1" value="#E8C5E5" oninput="updateDropletColors()">
+      </label>
+      <label class="color-picker-item" id="color2-wrap">
+        <span>下方漸層色</span>
+        <input type="color" id="droplet-color2" value="#9AD4EA" oninput="updateDropletColors()">
+      </label>
+    </div>
+
+    <div style="font-size:12.5px; font-weight:700; color:var(--text-muted); margin-bottom:8px;">快速推薦配色：</div>
+    <div class="preset-swatches">
+      <button class="swatch-btn" title="夢幻粉藍漸層" style="background:linear-gradient(180deg,#E8C5E5,#9AD4EA);" onclick="applyDropletPreset('gradient','#E8C5E5','#9AD4EA')"></button>
+      <button class="swatch-btn" title="清爽海洋漸層" style="background:linear-gradient(180deg,#7DD3FC,#2563EB);" onclick="applyDropletPreset('gradient','#7DD3FC','#2563EB')"></button>
+      <button class="swatch-btn" title="薄荷抹茶漸層" style="background:linear-gradient(180deg,#BBF7D0,#34D399);" onclick="applyDropletPreset('gradient','#BBF7D0','#34D399')"></button>
+      <button class="swatch-btn" title="蜜桃夕陽漸層" style="background:linear-gradient(180deg,#FDE68A,#FB7185);" onclick="applyDropletPreset('gradient','#FDE68A','#FB7185')"></button>
+      <button class="swatch-btn" title="薰衣草紫漸層" style="background:linear-gradient(180deg,#DDD6FE,#818CF8);" onclick="applyDropletPreset('gradient','#DDD6FE','#818CF8')"></button>
+      <button class="swatch-btn" title="純淨天空藍" style="background:#67E8F9;" onclick="applyDropletPreset('solid','#67E8F9','#67E8F9')"></button>
+    </div>
+
+    <button class="btn-primary" onclick="closeColorModal()">完成並同步雲端</button>
+  </div>
+</div>
+
+<!-- ================= 自訂餐點／其他項目彈出視窗 ================= -->
+<div class="modal-backdrop" id="custom-modal" onclick="if(event.target===this) closeCustomModal()">
+  <div class="modal-box">
+    <h3 id="modal-title">自訂項目</h3>
+    <label class="modal-label">項目名稱</label>
+    <input type="text" id="custom-name-input" class="modal-input" placeholder="輸入項目名稱（例如：珍珠奶茶、牛排）" oninput="handleCustomNameInput()">
+    <label class="modal-label">預估水量（L）</label>
+    <input type="number" id="custom-water-input" class="modal-input" placeholder="輸入名稱自動估算，也可手動微調">
+    <div id="auto-estimate-hint" class="estimate-hint muted"></div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeCustomModal()">取消</button>
+      <button class="btn-confirm" onclick="confirmCustomItem()">新增</button>
+    </div>
+  </div>
+</div>
+
+<!-- ================= 加入雲端真實好友彈出視窗 ================= -->
+<div class="modal-backdrop" id="friend-modal" onclick="if(event.target===this) closeAddFriendModal()">
+  <div class="modal-box">
+    <h3>加入雲端好友</h3>
+
+    <label class="modal-label">搜尋已註冊的使用者（名稱或電子郵件）</label>
+    <div style="display:flex; gap:8px; margin-bottom:12px;">
+      <input type="text" id="friend-search-input" class="modal-input" style="margin-bottom:0;" placeholder="輸入好友名稱或信箱" oninput="renderRegisteredUserPicker()">
+      <button class="btn-confirm" style="padding:0 16px; white-space:nowrap;" onclick="addFriendBySearchInput()">申請好友</button>
+    </div>
+
+    <div id="registered-users-picker" class="user-pick-list"></div>
+
+    <button class="btn-cancel" style="width:100%;" onclick="closeAddFriendModal()">關閉</button>
+  </div>
+</div>
+
+<!-- ================= 好友申請通知彈出視窗 ================= -->
+<div class="modal-backdrop" id="friend-request-modal" onclick="if(event.target===this) closeFriendRequestModal()">
+  <div class="modal-box">
+    <h3>🔔 新的好友申請</h3>
+    <div id="friend-request-list" class="user-pick-list" style="max-height: 260px;"></div>
+    <button class="btn-cancel" style="width:100%;" onclick="closeFriendRequestModal()">稍後再說</button>
+  </div>
+</div>
+
+<!-- ================= 整個月曆選擇彈出視窗 ================= -->
+<div class="modal-backdrop" id="calendar-modal" onclick="if(event.target===this) closeCalendarModal()">
+  <div class="modal-box">
+    <div class="cal-header">
+      <button class="date-btn" title="上個月" onclick="shiftCalendarMonth(-1)"><i data-lucide="chevron-left" size="20"></i></button>
+      <div class="cal-month-title" id="cal-month-label">2026 年 12 月</div>
+      <button class="date-btn" title="下個月" onclick="shiftCalendarMonth(1)"><i data-lucide="chevron-right" size="20"></i></button>
+    </div>
+    <div class="cal-weekdays">
+      <span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span>
+    </div>
+    <div class="cal-grid" id="cal-days-grid"></div>
+    <div class="cal-legend">
+      <span><i style="width:8px;height:8px;border-radius:50%;background:#2E8B57;display:inline-block;"></i> 已有紀錄</span>
+      <span><i style="width:10px;height:10px;border-radius:3px;border:1.5px solid var(--active-blue);display:inline-block;"></i> 今天</span>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeCalendarModal()">關閉</button>
+      <button class="btn-confirm" onclick="jumpToToday(true)">跳至今天</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  // =========================================================================
+  // 🔑 請將下方兩行替換為你的 Supabase Project URL 與 anon public key
+  // =========================================================================
+  const SUPABASE_URL = 'https://gwxemefegbdvkdvwwczd.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_OOrbQlg8o5yb1vs3uZnQ_w_ylk5Ntu9';
+
+  const isSupabaseConfigured =
+    SUPABASE_URL.startsWith('http') &&
+    !SUPABASE_URL.includes('貼上') &&
+    !SUPABASE_ANON_KEY.includes('貼上');
+
+  const sbClient = isSupabaseConfigured
+    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+    : null;
+
+  // ================= 動態可愛水滴 SVG 產生器（含三片葉子與底座陰影） =================
+  function createDropletSVG(style, size = 64, uid = 'd') {
+    const s = style || defaultDropletStyle();
+    const isGrad = s.mode !== 'solid';
+    const c1 = s.color1 || '#E8C5E5';
+    const c2 = isGrad ? (s.color2 || '#9AD4EA') : c1;
+    const gradId = `drop-grad-${uid}`;
+    const height = Math.round(size * 0.9);
+    return `
+      <svg width="${size}" height="${height}" viewBox="0 0 140 126" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <linearGradient id="${gradId}" x1="70" y1="12" x2="70" y2="108" gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stop-color="${c1}"/>
+            <stop offset="100%" stop-color="${c2}"/>
+          </linearGradient>
+        </defs>
+        <ellipse cx="70" cy="111" rx="34" ry="7" fill="#B5D99C" opacity="0.88"/>
+        <path d="M10 44 C16 28 33 27 42 38 C34 50 18 53 10 44 Z" fill="#BCE8FA" stroke="#3B7A4B" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M8 106 C17 91 34 94 42 108 C30 119 15 117 8 106 Z" fill="#DFF9F2" stroke="#3B7A4B" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M97 92 C104 75 121 71 132 76 C126 93 111 101 97 92 Z" fill="#DFF9F2" stroke="#3B7A4B" stroke-width="2.8" stroke-linejoin="round"/>
+        <path d="M70 12 C70 12 34 54 34 76 C34 96 50 109 70 109 C90 109 106 96 106 76 C106 54 70 12 70 12 Z"
+              fill="url(#${gradId})" stroke="#FFFFFF" stroke-width="3.6" stroke-linejoin="round"/>
+        <path d="M54 43 C48 52 45 61 45 69" stroke="rgba(255,255,255,0.78)" stroke-width="4.5" stroke-linecap="round"/>
+        <circle cx="59" cy="73" r="4.2" fill="#1E3A2F"/>
+        <circle cx="81" cy="73" r="4.2" fill="#1E3A2F"/>
+        <ellipse cx="50" cy="80" rx="5.5" ry="3.5" fill="#F6A6B2" opacity="0.88"/>
+        <ellipse cx="90" cy="80" rx="5.5" ry="3.5" fill="#F6A6B2" opacity="0.88"/>
+        <path d="M61 82 Q70 90 79 82" stroke="#1E3A2F" stroke-width="3.5" stroke-linecap="round" fill="none"/>
+      </svg>
+    `;
+  }
+
+  // ================= Supabase 雲端狀態管理 =================
+  const defaultDropletStyle = () => ({ mode: 'gradient', color1: '#E8C5E5', color2: '#9AD4EA' });
+  const defaultReminderConfig = () => ({ enabled: true, time: '20:00' });
+
+  let currentUser = null;         // 當前登入使用者的完整資料列
+  let allUsersMap = {};           // { [userId]: { id, username, email, droplet_style, saved_liters } }
+  let myFriendships = [];         // 與當前使用者相關的 friendships 資料列
+  let realtimeChannel = null;
+  let activeSocialTab = 'rank';
+  let colorSyncTimer = null;
+
+  function normalizeUser(row) {
+    if (!row) return null;
+    return {
+      ...row,
+      droplet_style: row.droplet_style || defaultDropletStyle(),
+      reminder: row.reminder || defaultReminderConfig(),
+      records: row.records || {},
+      saved_liters: Number(row.saved_liters) || 0
+    };
+  }
+
+  function calcUserSavedLiters(records) {
+    if (!records) return 0;
+    return Object.values(records).filter(d => d && d.saved).length * 120;
+  }
+
+  async function syncCurrentUserFields(fields) {
+    if (!sbClient || !currentUser) return false;
+    const { error } = await sbClient
+      .from('app_users')
+      .update(fields)
+      .eq('id', currentUser.id);
+    if (error) {
+      console.error('Supabase update error:', error);
+      showToast('雲端同步失敗，請檢查網路連線');
+      return false;
+    }
+    if (allUsersMap[currentUser.id]) {
+      allUsersMap[currentUser.id] = { ...allUsersMap[currentUser.id], ...fields };
+    }
+    return true;
+  }
+
+  async function fetchCloudSocialData() {
+    if (!sbClient || !currentUser) return;
+    const [usersRes, friendsRes] = await Promise.all([
+      sbClient.from('app_users').select('id, username, email, droplet_style, saved_liters'),
+      sbClient.from('friendships').select('*').or(`sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`)
+    ]);
+
+    if (!usersRes.error && usersRes.data) {
+      const nextMap = {};
+      usersRes.data.forEach(u => {
+        nextMap[u.id] = {
+          ...u,
+          droplet_style: u.droplet_style || defaultDropletStyle(),
+          saved_liters: Number(u.saved_liters) || 0
+        };
+      });
+      allUsersMap = nextMap;
+    }
+    if (!friendsRes.error && friendsRes.data) {
+      myFriendships = friendsRes.data;
+    }
+  }
+
+  function getAcceptedFriends() {
+    if (!currentUser) return [];
+    const seen = new Set();
+    const list = [];
+    myFriendships.forEach(f => {
+      if (f.status !== 'accepted') return;
+      const otherId = f.sender_id === currentUser.id ? f.receiver_id : f.sender_id;
+      if (otherId && !seen.has(otherId) && allUsersMap[otherId]) {
+        seen.add(otherId);
+        list.push({
+          friendshipId: f.id,
+          ...allUsersMap[otherId]
+        });
+      }
+    });
+    return list;
+  }
+
+  function getIncomingRequests() {
+    if (!currentUser) return [];
+    return myFriendships
+      .filter(f => f.status === 'pending' && f.receiver_id === currentUser.id && allUsersMap[f.sender_id])
+      .map(f => ({
+        friendshipId: f.id,
+        sender: allUsersMap[f.sender_id]
+      }));
+  }
+
+  function subscribeRealtime() {
+    if (!sbClient || !currentUser) return;
+    if (realtimeChannel) {
+      sbClient.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+
+    realtimeChannel = sbClient
+      .channel('didi-realtime-' + currentUser.id)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'friendships' },
+        async (payload) => {
+          const row = payload.new || payload.old || {};
+          if (row.sender_id !== currentUser.id && row.receiver_id !== currentUser.id) return;
+
+          await fetchCloudSocialData();
+          renderSocialViews();
+          syncArenaDroplets();
+          renderRegisteredUserPicker();
+
+          if (payload.eventType === 'INSERT' && row.receiver_id === currentUser.id && row.status === 'pending') {
+            const senderName = allUsersMap[row.sender_id]?.username || '新好友';
+            showToast(`🔔 收到「${senderName}」的好友申請！`);
+            checkIncomingFriendRequests(true);
+          } else if (payload.eventType === 'UPDATE' && row.status === 'accepted') {
+            const otherId = row.sender_id === currentUser.id ? row.receiver_id : row.sender_id;
+            const otherName = allUsersMap[otherId]?.username || '好友';
+            if (row.sender_id === currentUser.id) {
+              showToast(`🎉 「${otherName}」已同意你的好友申請！`);
+            }
+            checkIncomingFriendRequests(false);
+          } else {
+            checkIncomingFriendRequests(false);
+          }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'app_users' },
+        async (payload) => {
+          const row = payload.new;
+          if (!row || !row.id) return;
+          allUsersMap[row.id] = {
+            id: row.id,
+            username: row.username,
+            email: row.email,
+            droplet_style: row.droplet_style || defaultDropletStyle(),
+            saved_liters: Number(row.saved_liters) || 0
+          };
+          // 若同帳號在另一裝置更新，直接同步自身狀態
+          if (row.id === currentUser.id) {
+            currentUser = normalizeUser(row);
+            applyUsernameToUI();
+            renderMyDropletEverywhere(false);
+            renderReminderUI();
+            renderAllRecordTabs();
+            refreshHomeDashboard();
+            renderAnalysis();
+          } else {
+            renderSocialViews();
+            syncArenaDroplets();
+            renderRegisteredUserPicker();
+          }
+        }
+      )
+      .subscribe((status) => {
+        const el = document.getElementById('cloud-sync-status');
+        if (el) {
+          el.innerText = status === 'SUBSCRIBED' ? '● Supabase 即時同步中' : '● Supabase 已連線';
+        }
+      });
+  }
+
+  // ================= 個人水滴外觀（彈窗調色盤）與提醒設定 =================
+  function openColorModal() {
+    renderMyDropletEverywhere(false);
+    document.getElementById('color-modal').classList.add('open');
+  }
+  async function closeColorModal() {
+    document.getElementById('color-modal').classList.remove('open');
+    if (currentUser) {
+      await syncCurrentUserFields({ droplet_style: currentUser.droplet_style });
+    }
+  }
+
+  function renderMyDropletEverywhere(pushToCloud = false) {
+    const style = currentUser ? currentUser.droplet_style : defaultDropletStyle();
+
+    document.getElementById('profile-droplet-slot').innerHTML = createDropletSVG(style, 128, 'profile');
+    document.getElementById('sidebar-droplet-slot').innerHTML = createDropletSVG(style, 44, 'sidebar');
+    const previewEl = document.getElementById('color-modal-preview');
+    if (previewEl) previewEl.innerHTML = createDropletSVG(style, 108, 'modal-preview');
+
+    document.getElementById('mode-solid-btn').classList.toggle('active', style.mode === 'solid');
+    document.getElementById('mode-gradient-btn').classList.toggle('active', style.mode === 'gradient');
+    document.getElementById('droplet-color1').value = style.color1;
+    document.getElementById('droplet-color2').value = style.color2;
+    document.getElementById('color2-wrap').style.display = style.mode === 'gradient' ? 'flex' : 'none';
+    document.getElementById('color1-label').innerText = style.mode === 'gradient' ? '上方漸層色' : '水滴顏色';
+
+    syncArenaDroplets();
+    renderSocialViews();
+
+    if (pushToCloud && currentUser) {
+      clearTimeout(colorSyncTimer);
+      colorSyncTimer = setTimeout(() => {
+        syncCurrentUserFields({ droplet_style: currentUser.droplet_style });
+      }, 350);
+    }
+  }
+
+  function setDropletMode(mode) {
+    if (!currentUser) return;
+    currentUser.droplet_style.mode = mode;
+    renderMyDropletEverywhere(true);
+  }
+
+  function updateDropletColors() {
+    if (!currentUser) return;
+    currentUser.droplet_style.color1 = document.getElementById('droplet-color1').value;
+    currentUser.droplet_style.color2 = document.getElementById('droplet-color2').value;
+    renderMyDropletEverywhere(true);
+  }
+
+  function applyDropletPreset(mode, c1, c2) {
+    if (!currentUser) return;
+    currentUser.droplet_style = { mode, color1: c1, color2: c2 };
+    renderMyDropletEverywhere(true);
+    showToast('已套用水滴哥新配色並同步至雲端！');
+  }
+
+  function renderReminderUI() {
+    const cfg = currentUser ? currentUser.reminder : defaultReminderConfig();
+    document.getElementById('daily-reminder-toggle').checked = cfg.enabled;
+    document.getElementById('daily-reminder-time').value = cfg.time;
+    document.getElementById('reminder-time-row').style.display = cfg.enabled ? 'flex' : 'none';
+    document.getElementById('reminder-status-desc').innerText = cfg.enabled
+      ? `已開啟，每天 ${cfg.time} 提醒你紀錄今日水足跡`
+      : '已關閉每日提醒通知';
+    updateBellBadge();
+  }
+
+  function updateBellBadge() {
+    const incoming = getIncomingRequests();
+    const cfg = currentUser ? currentUser.reminder : defaultReminderConfig();
+    const dotEl = document.getElementById('home-bell-dot');
+    const countEl = document.getElementById('home-bell-count');
+
+    if (incoming.length > 0) {
+      dotEl.style.display = 'none';
+      countEl.style.display = 'flex';
+      countEl.innerText = incoming.length;
+    } else {
+      countEl.style.display = 'none';
+      dotEl.style.display = cfg.enabled ? 'block' : 'none';
+    }
+  }
+
+  async function toggleDailyReminder() {
+    if (!currentUser) return;
+    currentUser.reminder.enabled = document.getElementById('daily-reminder-toggle').checked;
+    renderReminderUI();
+    await syncCurrentUserFields({ reminder: currentUser.reminder });
+    showToast(currentUser.reminder.enabled ? `已開啟每日提醒（${currentUser.reminder.time}）` : '已關閉每日提醒');
+  }
+
+  async function updateReminderTime() {
+    if (!currentUser) return;
+    currentUser.reminder.time = document.getElementById('daily-reminder-time').value || '20:00';
+    renderReminderUI();
+    await syncCurrentUserFields({ reminder: currentUser.reminder });
+    showToast(`每日提醒時間已更新為 ${currentUser.reminder.time}`);
+  }
+
+  function handleBellClick() {
+    const incoming = getIncomingRequests();
+    if (incoming.length > 0) {
+      openFriendRequestModal();
+      return;
+    }
+    const cfg = currentUser ? currentUser.reminder : defaultReminderConfig();
+    if (cfg.enabled) {
+      showToast(`🔔 每日提醒已開啟（${cfg.time}）：記得紀錄今日水足跡！`);
+    } else {
+      showToast('🔕 每日提醒目前為關閉狀態，可至「我的」開啟');
+    }
+  }
+
+  // ================= 好友申請通知與雙向同意邏輯 =================
+  function checkIncomingFriendRequests(autoPopup = true) {
+    updateBellBadge();
+    const incoming = getIncomingRequests();
+    if (incoming.length > 0 && autoPopup) {
+      openFriendRequestModal();
+    }
+  }
+
+  function openFriendRequestModal() {
+    const incoming = getIncomingRequests();
+    const listEl = document.getElementById('friend-request-list');
+
+    if (incoming.length === 0) {
+      closeFriendRequestModal();
+      return;
+    }
+
+    listEl.innerHTML = incoming.map(item => {
+      const sender = item.sender;
+      return `
+        <div class="user-pick-row" style="flex-direction:column; align-items:stretch; gap:10px; padding:12px;">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <div style="width:46px; height:42px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              ${createDropletSVG(sender.droplet_style, 44, `req-${sender.id}`)}
+            </div>
+            <div>
+              <div style="font-size:14.5px; font-weight:800; color:var(--text-dark);">${sender.username} 想加你為好友</div>
+              <div style="font-size:12px; color:var(--text-muted);">目前本週省水 ${sender.saved_liters.toLocaleString()} L</div>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <button class="btn-cancel" style="padding:8px;" onclick="rejectFriendRequest('${item.friendshipId}')">拒絕</button>
+            <button class="btn-confirm" style="padding:8px;" onclick="acceptFriendRequest('${item.friendshipId}', '${sender.username.replace(/'/g, "\\'")}')">同意並成為好友</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    document.getElementById('friend-request-modal').classList.add('open');
+  }
+
+  function closeFriendRequestModal() {
+    document.getElementById('friend-request-modal').classList.remove('open');
+  }
+
+  async function acceptFriendRequest(friendshipId, senderName) {
+    if (!sbClient) return;
+    const { error } = await sbClient
+      .from('friendships')
+      .update({ status: 'accepted' })
+      .eq('id', friendshipId);
+
+    if (error) {
+      showToast('同意好友申請失敗，請稍後再試');
+      return;
+    }
+
+    await fetchCloudSocialData();
+    renderSocialViews();
+    syncArenaDroplets();
+    renderRegisteredUserPicker();
+    updateBellBadge();
+    showToast(`已同意「${senderName}」的好友申請！雙方已同步省水量`);
+
+    if (getIncomingRequests().length > 0) {
+      openFriendRequestModal();
+    } else {
+      closeFriendRequestModal();
+    }
+  }
+
+  async function rejectFriendRequest(friendshipId) {
+    if (!sbClient) return;
+    const { error } = await sbClient
+      .from('friendships')
+      .delete()
+      .eq('id', friendshipId);
+
+    if (error) {
+      showToast('操作失敗，請稍後再試');
+      return;
+    }
+
+    await fetchCloudSocialData();
+    renderRegisteredUserPicker();
+    updateBellBadge();
+    showToast('已婉拒好友申請');
+
+    if (getIncomingRequests().length > 0) {
+      openFriendRequestModal();
+    } else {
+      closeFriendRequestModal();
+    }
+  }
+
+  // ================= DVD 反彈水滴游樂場引擎 =================
+  let arenaEntities = [];
+  let arenaRafId = null;
+
+  function syncArenaDroplets() {
+    const arena = document.getElementById('droplet-arena');
+    if (!arena || !currentUser) return;
+
+    const friends = getAcceptedFriends();
+    const desired = [
+      { id: 'me', name: currentUser.username, style: currentUser.droplet_style, isMe: true },
+      ...friends.map(f => ({ id: f.id, name: f.username, style: f.droplet_style, isMe: false }))
+    ];
+
+    const arenaW = arena.clientWidth || 600;
+    const arenaH = arena.clientHeight || 190;
+    const dropW = 64;
+    const dropH = 72;
+
+    const existingMap = new Map(arenaEntities.map(e => [e.id, e]));
+    const nextEntities = [];
+
+    arena.innerHTML = '';
+
+    desired.forEach((item, idx) => {
+      const prev = existingMap.get(item.id);
+      const el = document.createElement('div');
+      el.className = `bouncing-drop ${item.isMe ? 'is-me' : ''}`;
+      el.innerHTML = `
+        <div class="drop-svg-wrap">${createDropletSVG(item.style, 58, `arena-${item.id}`)}</div>
+        <div class="drop-name-tag">${item.name}</div>
+      `;
+
+      const entity = {
+        id: item.id,
+        el,
+        w: dropW,
+        h: dropH,
+        x: prev ? Math.min(Math.max(0, prev.x), Math.max(10, arenaW - dropW)) : Math.random() * Math.max(20, arenaW - dropW),
+        y: prev ? Math.min(Math.max(0, prev.y), Math.max(10, arenaH - dropH)) : Math.random() * Math.max(20, arenaH - dropH),
+        vx: prev ? prev.vx : (Math.random() > 0.5 ? 1 : -1) * (1.15 + (idx % 3) * 0.3),
+        vy: prev ? prev.vy : (Math.random() > 0.5 ? 1 : -1) * (0.95 + ((idx + 1) % 3) * 0.28)
+      };
+
+      el.onclick = () => {
+        entity.vx = (entity.vx > 0 ? -1 : 1) * (1.4 + Math.random() * 0.8);
+        entity.vy = (entity.vy > 0 ? -1 : 1) * (1.2 + Math.random() * 0.7);
+        triggerBoing(entity);
+      };
+
+      el.style.transform = `translate3d(${entity.x}px, ${entity.y}px, 0)`;
+      arena.appendChild(el);
+      nextEntities.push(entity);
+    });
+
+    arenaEntities = nextEntities;
+    document.getElementById('arena-count-badge').innerText = `💧 ${arenaEntities.length} 隻水滴彈跳中`;
+
+    if (!arenaRafId) {
+      arenaRafId = requestAnimationFrame(tickArena);
+    }
+  }
+
+  function triggerBoing(entity) {
+    entity.el.classList.remove('boing');
+    void entity.el.offsetWidth;
+    entity.el.classList.add('boing');
+    setTimeout(() => entity.el.classList.remove('boing'), 170);
+  }
+
+  function tickArena() {
+    const arena = document.getElementById('droplet-arena');
+    if (arena && arena.clientWidth > 40 && arena.clientHeight > 40) {
+      const maxX = arena.clientWidth - 64;
+      const maxY = arena.clientHeight - 72;
+
+      for (const e of arenaEntities) {
+        e.x += e.vx;
+        e.y += e.vy;
+        let hit = false;
+
+        if (e.x <= 0) { e.x = 0; e.vx = Math.abs(e.vx); hit = true; }
+        else if (e.x >= maxX) { e.x = Math.max(0, maxX); e.vx = -Math.abs(e.vx); hit = true; }
+
+        if (e.y <= 0) { e.y = 0; e.vy = Math.abs(e.vy); hit = true; }
+        else if (e.y >= maxY) { e.y = Math.max(0, maxY); e.vy = -Math.abs(e.vy); hit = true; }
+
+        if (hit) triggerBoing(e);
+        e.el.style.transform = `translate3d(${e.x}px, ${e.y}px, 0)`;
+      }
+    }
+    arenaRafId = requestAnimationFrame(tickArena);
+  }
+
+  // ================= 好友與省水排行榜渲染 =================
+  function switchSocialTab(tab) {
+    activeSocialTab = tab;
+    document.getElementById('social-tab-rank').classList.toggle('active', tab === 'rank');
+    document.getElementById('social-tab-list').classList.toggle('active', tab === 'list');
+    document.getElementById('social-rank-view').style.display = tab === 'rank' ? 'flex' : 'none';
+    document.getElementById('social-list-view').style.display = tab === 'list' ? 'flex' : 'none';
+  }
+
+  function renderSocialViews() {
+    if (!currentUser) return;
+
+    const friends = getAcceptedFriends();
+    document.getElementById('friend-count-num').innerText = friends.length;
+
+    const mySaved = calcUserSavedLiters(currentUser.records);
+    const allMembers = [
+      { id: currentUser.id, name: currentUser.username, savedLiters: mySaved, style: currentUser.droplet_style, isMe: true, sourceLabel: '你的本週節水成果' },
+      ...friends.map(f => ({
+        id: f.id,
+        name: f.username,
+        savedLiters: f.saved_liters,
+        style: f.droplet_style,
+        isMe: false,
+        sourceLabel: '雲端同步好友'
+      }))
+    ].sort((a, b) => b.savedLiters - a.savedLiters);
+
+    const rankEl = document.getElementById('social-rank-view');
+    rankEl.innerHTML = allMembers.map((m, idx) => {
+      const rankClass = idx === 0 ? 'top1' : (idx === 1 ? 'top2' : (idx === 2 ? 'top3' : ''));
+      return `
+        <div class="rank-row ${m.isMe ? 'is-me' : ''}">
+          <div class="rank-left">
+            <div class="rank-num ${rankClass}">${idx + 1}</div>
+            <div class="mini-drop-slot">${createDropletSVG(m.style, 44, `rank-${m.id}`)}</div>
+            <div>
+              <div class="rank-name">${m.name} ${m.isMe ? '<span class="me-chip">你</span>' : ''}</div>
+              <div class="rank-sub">${m.sourceLabel}</div>
+            </div>
+          </div>
+          <div class="rank-right">
+            <div class="rank-score">
+              <strong>省下 ${m.savedLiters.toLocaleString()} L</strong>
+              <small>本週累計</small>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    const listEl = document.getElementById('social-list-view');
+    if (friends.length === 0) {
+      listEl.innerHTML = `<div class="empty-state">尚未加入任何好友，點擊右上角「加入好友」即可搜尋其他已註冊使用者並發送申請！</div>`;
+    } else {
+      listEl.innerHTML = friends.map(f => `
+        <div class="rank-row">
+          <div class="rank-left">
+            <div class="mini-drop-slot">${createDropletSVG(f.droplet_style, 44, `list-${f.id}`)}</div>
+            <div>
+              <div class="rank-name">${f.username}</div>
+              <div class="rank-sub">本週省水 ${f.saved_liters.toLocaleString()} L</div>
+            </div>
+          </div>
+          <div class="rank-right">
+            <button class="btn-del-friend" onclick="removeFriend('${f.friendshipId}', '${f.username.replace(/'/g, "\\'")}')">移除</button>
+          </div>
+        </div>
+      `).join('');
+    }
+  }
+
+  async function openAddFriendModal() {
+    document.getElementById('friend-search-input').value = '';
+    document.getElementById('friend-modal').classList.add('open');
+    await fetchCloudSocialData();
+    renderRegisteredUserPicker();
+  }
+
+  function closeAddFriendModal() {
+    document.getElementById('friend-modal').classList.remove('open');
+  }
+
+  function renderRegisteredUserPicker() {
+    const container = document.getElementById('registered-users-picker');
+    if (!currentUser || !container) return;
+
+    const keyword = document.getElementById('friend-search-input').value.trim().toLowerCase();
+    const others = Object.values(allUsersMap).filter(u => {
+      if (u.id === currentUser.id) return false;
+      if (!keyword) return true;
+      return u.username.toLowerCase().includes(keyword) || (u.email && u.email.toLowerCase().includes(keyword));
+    });
+
+    if (others.length === 0) {
+      container.innerHTML = `
+        <div class="empty-state" style="padding:18px 12px; font-size:12.5px;">
+          ${keyword ? '找不到符合的雲端使用者' : '目前雲端尚無其他已註冊帳號，請邀請好友註冊後再搜尋！'}
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = others.map(u => {
+      const rel = myFriendships.find(f =>
+        (f.sender_id === currentUser.id && f.receiver_id === u.id) ||
+        (f.sender_id === u.id && f.receiver_id === currentUser.id)
+      );
+
+      let btnHtml = `<button class="btn-quick-add" onclick="sendFriendRequest('${u.id}')">＋ 申請好友</button>`;
+      if (rel && rel.status === 'accepted') {
+        btnHtml = `<button class="btn-quick-add" disabled>已是好友</button>`;
+      } else if (rel && rel.status === 'pending' && rel.sender_id === currentUser.id) {
+        btnHtml = `<button class="btn-quick-add" disabled>等待同意</button>`;
+      } else if (rel && rel.status === 'pending' && rel.receiver_id === currentUser.id) {
+        btnHtml = `<button class="btn-quick-add" onclick="acceptFriendRequest('${rel.id}', '${u.username.replace(/'/g, "\\'")}')">同意申請</button>`;
+      }
+
+      return `
+        <div class="user-pick-row">
+          <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+            <div style="width:40px; height:36px; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+              ${createDropletSVG(u.droplet_style, 38, `pick-${u.id}`)}
+            </div>
+            <div style="min-width:0;">
+              <div style="font-size:13.5px; font-weight:800; color:var(--text-dark);">${u.username}</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">${u.email || '雲端使用者'} · 省水 ${u.saved_liters.toLocaleString()} L</div>
+            </div>
+          </div>
+          ${btnHtml}
+        </div>
+      `;
+    }).join('');
+  }
+
+  function addFriendBySearchInput() {
+    if (!currentUser) return;
+    const keyword = document.getElementById('friend-search-input').value.trim().toLowerCase();
+    if (!keyword) {
+      showToast('請輸入要搜尋的好友名稱或信箱');
+      return;
+    }
+    const target = Object.values(allUsersMap).find(u =>
+      u.id !== currentUser.id && (u.username.toLowerCase() === keyword || (u.email && u.email.toLowerCase() === keyword))
+    );
+    if (!target) {
+      showToast('查無此雲端使用者，請確認對方已完成註冊');
+      return;
+    }
+    sendFriendRequest(target.id);
+  }
+
+  async function sendFriendRequest(targetUid) {
+    if (!sbClient || !currentUser || !allUsersMap[targetUid]) return;
+    const target = allUsersMap[targetUid];
+
+    const existing = myFriendships.find(f =>
+      (f.sender_id === currentUser.id && f.receiver_id === targetUid) ||
+      (f.sender_id === targetUid && f.receiver_id === currentUser.id)
+    );
+
+    if (existing) {
+      if (existing.status === 'accepted') {
+        showToast(`「${target.username}」已經是你的好友了`);
+      } else if (existing.receiver_id === currentUser.id) {
+        await acceptFriendRequest(existing.id, target.username);
+      } else {
+        showToast(`已向「${target.username}」送出過申請，請等待對方同意`);
+      }
+      return;
+    }
+
+    const { error } = await sbClient
+      .from('friendships')
+      .insert([{ sender_id: currentUser.id, receiver_id: targetUid, status: 'pending' }]);
+
+    if (error) {
+      console.error(error);
+      showToast('發送好友申請失敗，請稍後再試');
+      return;
+    }
+
+    await fetchCloudSocialData();
+    renderRegisteredUserPicker();
+    showToast(`已發送好友申請給「${target.username}」，等待對方同意！`);
+  }
+
+  async function removeFriend(friendshipId, friendName) {
+    if (!sbClient) return;
+    const { error } = await sbClient
+      .from('friendships')
+      .delete()
+      .eq('id', friendshipId);
+
+    if (error) {
+      showToast('移除好友失敗，請稍後再試');
+      return;
+    }
+
+    await fetchCloudSocialData();
+    renderSocialViews();
+    syncArenaDroplets();
+    showToast(`已移除好友「${friendName}」`);
+  }
+
+  // ================= 水足跡精準估算資料庫 =================
+  const waterFootprintDB = [
+    { keys: ['牛排', '和牛', '沙朗', '菲力', '肋眼'], water: 2800, note: '約 180g 牛肉主餐（牛肉水足跡約 15,400 L/kg）' },
+    { keys: ['牛肉漢堡', '大麥克', '雙層牛肉', '漢堡'], water: 2400, note: '含牛肉排、起司與麵包原料耗水' },
+    { keys: ['牛肉麵', '牛肉飯', '牛丼', '壽喜燒', '牛肉燴飯'], water: 1700, note: '約 100g 牛肉＋麵／飯主食耗水' },
+    { keys: ['牛肉湯', '牛肉捲', '牛肉鍋'], water: 1550, note: '含牛肉原料與配料耗水' },
+    { keys: ['羊肉爐', '羊排', '羊肉炒麵', '羊肉'], water: 1600, note: '羊肉水足跡約 10,400 L/kg，以一份餐點估算' },
+    { keys: ['排骨便當', '控肉飯', '豬排飯', '豬排', '燒肉便當', '豬腳'], water: 1100, note: '約 120g 豬肉＋白飯與配菜耗水' },
+    { keys: ['拉麵', '豚骨拉麵', '叉燒'], water: 850, note: '含豬骨高湯、叉燒與麵條耗水' },
+    { keys: ['水餃', '鍋貼', '煎餃', '小籠包', '肉包', '刈包'], water: 650, note: '約 8-10 顆豬肉餡麵點耗水' },
+    { keys: ['滷肉飯', '肉燥飯', '火腿', '培根', '香腸', '貢丸'], water: 480, note: '含豬肉製品與主食耗水' },
+    { keys: ['雞腿便當', '烤雞', '炸雞桶', '海南雞飯', '三杯雞'], water: 880, note: '約 150g 雞肉＋主食與配菜耗水' },
+    { keys: ['雞排', '鹽酥雞', '鹹酥雞', '炸雞', '麥克雞塊', '雞塊'], water: 720, note: '含雞肉與食用油製程耗水' },
+    { keys: ['雞胸肉', '雞肉飯', '雞絲飯', '鴨肉飯', '鵝肉', '醉雞'], water: 520, note: '約 100-120g 禽肉與白飯耗水' },
+    { keys: ['鮭魚', '生魚片', '海鮮鍋', '蝦仁', '花枝', '魚便當', '鰻魚飯'], water: 650, note: '養殖水產飼料與配菜估算' },
+    { keys: ['壽司', '鮪魚蛋餅', '鮪魚三明治', '魚湯', '蛤蜊'], water: 420, note: '水產與米飯／麵食估算' },
+    { keys: ['麻辣鍋', '小火鍋', '臭臭鍋', '涮涮鍋', '火鍋'], water: 1450, note: '綜合肉片、湯底與菜盤平均耗水' },
+    { keys: ['義大利麵', '燉飯', '焗烤', '咖哩飯', '燴飯'], water: 680, note: '含醬汁、起司／肉類與主食耗水' },
+    { keys: ['披薩', '比薩', 'pizza'], water: 1250, note: '含起司、麵粉與肉類配料（單份估算）' },
+    { keys: ['蛋包飯', '炒飯', '炒麵', '炒米粉', '乾麵', '麻醬麵', '涼麵'], water: 520, note: '米／麵主食＋蛋與食用油耗水' },
+    { keys: ['烏龍麵', '陽春麵', '意麵', '米線', '冬粉', '粥', '稀飯'], water: 360, note: '穀物主食與配料估算' },
+    { keys: ['便當', '餐盒', '健康餐'], water: 850, note: '一般一主菜三配菜便當平均耗水' },
+    { keys: ['總匯三明治', '鐵板麵', '潛艇堡', '帕尼尼'], water: 550, note: '含麵包、蛋與肉類夾料耗水' },
+    { keys: ['蛋餅', '抓餅', '蔥油餅', '燒餅油條', '飯糰', '御飯糰'], water: 320, note: '麵粉／米飯與雞蛋耗水' },
+    { keys: ['三明治', '吐司', '厚片', '貝果', '可頌', '麵包', '饅頭', '蘿蔔糕'], water: 240, note: '小麥麵粉與奶油／配料耗水' },
+    { keys: ['茶葉蛋', '水煮蛋', '荷包蛋', '蒸蛋', '滷蛋', '歐姆蛋'], water: 200, note: '1 顆雞蛋水足跡約 200 L' },
+    { keys: ['薯條', '薯餅', '地瓜球', '蔥抓餅'], water: 210, note: '馬鈴薯／地瓜與植物油耗水' },
+    { keys: ['豆腐', '豆干', '豆乾', '豆皮', '素食', '蔬食'], water: 180, note: '黃豆製品平均水足跡估算' },
+    { keys: ['燙青菜', '沙拉', '高麗菜', '空心菜', '花椰菜', '地瓜', '玉米'], water: 100, note: '新鮮蔬菜水足跡約 300 L/kg' },
+    { keys: ['酪梨'], water: 280, note: '1 顆酪梨約 280 L' },
+    { keys: ['香蕉', '芒果', '葡萄', '木瓜'], water: 160, note: '單份水果水足跡估算' },
+    { keys: ['蘋果', '芭樂', '橘子', '柳丁', '西瓜', '番茄', '草莓'], water: 85, note: '單份水果水足跡估算' },
+    { keys: ['巧克力', '布朗尼', '可可'], water: 450, note: '可可豆水足跡高（約 17,000 L/kg），單份估算' },
+    { keys: ['蛋糕', '鬆餅', '甜甜圈', '泡芙', '餅乾', '冰淇淋', '布丁'], water: 360, note: '含鮮奶、雞蛋、奶油與糖耗水' },
+    { keys: ['堅果', '杏仁', '腰果', '花生'], water: 320, note: '堅果類每份（約 30g）估算' },
+    { keys: ['珍珠奶茶', '珍奶', '波霸奶茶', '黑糖鮮奶', '厚奶茶'], water: 320, note: '含鮮奶／奶精、茶葉、糖與粉圓耗水' },
+    { keys: ['拿鐵', '卡布奇諾', '摩卡', '鮮奶茶', '奶茶', '歐蕾'], water: 260, note: '咖啡／茶葉搭配約 200ml 牛奶耗水' },
+    { keys: ['鮮奶', '牛奶', '優酪乳', '優格', '多多'], water: 255, note: '250ml 牛奶水足跡約 255 L' },
+    { keys: ['果汁', '柳橙汁', '蘋果汁', '楊枝甘露', '果茶'], water: 210, note: '新鮮水果榨汁約 200-250 L/杯' },
+    { keys: ['可樂', '雪碧', '汽水', '沙士', '運動飲料', '能量飲', '紅牛'], water: 175, note: '含精製糖與瓶裝製程約 175 L/罐' },
+    { keys: ['美式咖啡', '黑咖啡', '手沖咖啡', '咖啡', '冰美式'], water: 140, note: '1 杯咖啡豆種植與烘焙約 140 L' },
+    { keys: ['啤酒', '紅酒', '白酒', '調酒'], water: 110, note: '釀造穀物／葡萄製程約 100-120 L/杯' },
+    { keys: ['豆漿', '米漿', '燕麥奶', '杏仁奶'], water: 95, note: '植物奶約 90-100 L/杯（遠低於牛奶）' },
+    { keys: ['紅茶', '綠茶', '烏龍茶', '青茶', '麥茶', '冬瓜茶', '無糖茶'], water: 35, note: '純茶飲水足跡約 30-40 L/杯' },
+    { keys: ['氣泡水', '礦泉水', '瓶裝水'], water: 15, note: '塑膠瓶製程與包裝隱形水約 15 L' },
+    { keys: ['筆電', '筆記型電腦', '電腦', '桌機'], water: 20000, note: '半導體晶片與電子元件製造耗水' },
+    { keys: ['手機', '智慧型手機', '平板', 'iphone', 'ipad'], water: 12000, note: '晶片清洗與稀有金屬精煉耗水' },
+    { keys: ['皮鞋', '皮包', '皮夾', '皮革'], water: 8000, note: '皮革鞣製與畜牧原料耗水' },
+    { keys: ['牛仔褲', '丹寧'], water: 7600, note: '1 件牛仔褲棉花種植與染整約 7,600 L' },
+    { keys: ['外套', '大衣', '羽絨衣', '洋裝', '毛衣'], water: 4800, note: '厚重紡織品與染整製程估算' },
+    { keys: ['運動鞋', '球鞋', '布鞋', '鞋子', '拖鞋'], water: 4400, note: '橡膠、布料與鞋廠製程估算' },
+    { keys: ['衣服', '上衣', 't恤', '襯衫', '褲子', '裙子', '帽子', '襪子'], water: 2700, note: '1 件棉質衣物約 2,700 L' },
+    { keys: ['行動電源', '耳機', '鍵盤', '滑鼠', '充電線', '線材'], water: 800, note: '3C 配件與塑膠金屬製程估算' },
+    { keys: ['書', '課本', '小說', '雜誌', '筆記本'], water: 600, note: '造紙與印刷裝訂製程估算' },
+    { keys: ['洗髮精', '沐浴乳', '保養品', '化妝品', '牙膏', '衛生紙'], water: 450, note: '化工與包裝瓶器製程估算' },
+    { keys: ['紙箱', '包裹', '快遞', '網購'], water: 180, note: '瓦楞紙箱造紙耗水約 180 L' },
+    { keys: ['塑膠袋', '飲料杯', '免洗餐具', '吸管'], water: 15, note: '單次塑膠製品約 15 L' },
+    { keys: ['影印', '列印', 'a4', '紙'], water: 10, note: '1 張 A4 紙約 10 L' },
+    { keys: ['牛'], water: 1600, note: '偵測到牛肉食材，以單人份主餐估算' },
+    { keys: ['羊'], water: 1300, note: '偵測到羊肉食材，以單人份主餐估算' },
+    { keys: ['豬'], water: 850, note: '偵測到豬肉食材，以單人份主餐估算' },
+    { keys: ['雞', '鴨'], water: 600, note: '偵測到禽肉食材，以單人份主餐估算' },
+    { keys: ['魚', '蝦', '蟹'], water: 500, note: '偵測到海鮮食材，以單人份估算' },
+    { keys: ['奶', '起司', '乳'], water: 250, note: '偵測到乳製品原料估算' },
+    { keys: ['蛋'], water: 200, note: '偵測到雞蛋原料估算' },
+    { keys: ['飯', '麵', '粥', '粉'], water: 350, note: '偵測到穀物主食估算' },
+    { keys: ['菜', '果'], water: 100, note: '偵測到蔬果類估算' },
+    { keys: ['茶'], water: 40, note: '偵測到茶類飲品估算' }
+  ];
+
+  function estimateWaterByName(rawText) {
+    const text = rawText.trim().toLowerCase();
+    if (!text) return null;
+    for (const entry of waterFootprintDB) {
+      for (const kw of entry.keys) {
+        if (text.includes(kw.toLowerCase())) {
+          return { water: entry.water, matchedKey: kw, note: entry.note };
+        }
+      }
+    }
+    return null;
+  }
+
+  function handleCustomNameInput() {
+    const nameVal = document.getElementById('custom-name-input').value;
+    const waterInput = document.getElementById('custom-water-input');
+    const hintEl = document.getElementById('auto-estimate-hint');
+
+    if (!nameVal.trim()) {
+      waterInput.value = '';
+      hintEl.className = 'estimate-hint muted';
+      hintEl.innerText = '輸入餐點或物品名稱，系統將自動估算預估水量';
+      return;
+    }
+
+    const result = estimateWaterByName(nameVal);
+    if (result) {
+      waterInput.value = result.water;
+      hintEl.className = 'estimate-hint';
+      hintEl.innerText = `💡 已依「${result.matchedKey}」自動估算：${result.note}`;
+    } else {
+      hintEl.className = 'estimate-hint muted';
+      hintEl.innerText = '查無精確對應項目，請手動輸入估算水量（L）';
+    }
+  }
+
+  // ================= 真實日期與星期工具 =================
+  const weekDayNames = ['日', '一', '二', '三', '四', '五', '六'];
+  function getFreshToday() {
+    const d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }
+
+  let todayDate = getFreshToday();
+  let selectedDate = new Date(todayDate);
+  let calViewYear = selectedDate.getFullYear();
+  let calViewMonth = selectedDate.getMonth();
+
+  let analysisMode = 'week';
+  let analysisRefDate = new Date(todayDate);
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function getDateKey(d) { return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+  function formatDisplayDate(d) { return `${d.getFullYear()} / ${pad2(d.getMonth() + 1)} / ${pad2(d.getDate())}（${weekDayNames[d.getDay()]}）`; }
+
+  function getWeekDates(baseDate) {
+    const dayOfWeek = baseDate.getDay();
+    const diffToMon = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
+    const monday = new Date(baseDate);
+    monday.setDate(baseDate.getDate() + diffToMon);
+    const days = [];
+    for (let i = 0; i < 7; i++) {
+      const d = new Date(monday);
+      d.setDate(monday.getDate() + i);
+      days.push(d);
+    }
+    return days;
+  }
+
+  function formatWeekRangeText(baseDate) {
+    const week = getWeekDates(baseDate);
+    const s = week[0], e = week[6];
+    return `${s.getFullYear()} / ${pad2(s.getMonth() + 1)} / ${pad2(s.getDate())} ~ ${pad2(e.getMonth() + 1)} / ${pad2(e.getDate())}`;
+  }
+
+  // ================= 整個月曆選擇彈窗控制 =================
+  function openCalendarModal() {
+    calViewYear = selectedDate.getFullYear();
+    calViewMonth = selectedDate.getMonth();
+    renderCalendarGrid();
+    document.getElementById('calendar-modal').classList.add('open');
+  }
+  function closeCalendarModal() { document.getElementById('calendar-modal').classList.remove('open'); }
+  function shiftCalendarMonth(delta) {
+    const next = new Date(calViewYear, calViewMonth + delta, 1);
+    calViewYear = next.getFullYear();
+    calViewMonth = next.getMonth();
+    renderCalendarGrid();
+  }
+  function renderCalendarGrid() {
+    todayDate = getFreshToday();
+    const userRecords = currentUser?.records || {};
+    document.getElementById('cal-month-label').innerText = `${calViewYear} 年 ${pad2(calViewMonth + 1)} 月`;
+    const grid = document.getElementById('cal-days-grid');
+    grid.innerHTML = '';
+
+    const firstDayOfWeek = new Date(calViewYear, calViewMonth, 1).getDay();
+    const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+    const todayKey = getDateKey(todayDate);
+    const selectedKey = getDateKey(selectedDate);
+
+    for (let i = 0; i < firstDayOfWeek; i++) {
+      const emptyBtn = document.createElement('div');
+      emptyBtn.className = 'cal-day empty';
+      grid.appendChild(emptyBtn);
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const cellDate = new Date(calViewYear, calViewMonth, day);
+      const cellKey = getDateKey(cellDate);
+      const hasRecord = Boolean(userRecords[cellKey] && userRecords[cellKey].saved);
+
+      const btn = document.createElement('button');
+      btn.className = 'cal-day';
+      if (cellKey === todayKey) btn.classList.add('today');
+      if (cellKey === selectedKey) btn.classList.add('selected');
+      btn.innerHTML = `<span>${day}</span>${hasRecord ? '<i class="record-dot"></i>' : ''}`;
+      btn.onclick = () => selectCalendarDate(calViewYear, calViewMonth, day);
+      grid.appendChild(btn);
+    }
+  }
+  function selectCalendarDate(year, month, day) {
+    selectedDate = new Date(year, month, day);
+    selectedDate.setHours(0, 0, 0, 0);
+    document.getElementById('current-date-text').innerText = formatDisplayDate(selectedDate);
+    renderAllRecordTabs();
+    closeCalendarModal();
+  }
+
+  let currentModalContext = { type: 'other', mealKey: null };
+
+  function applyUsernameToUI() {
+    const displayName = currentUser ? currentUser.username : '水滴夥伴';
+    const email = currentUser ? currentUser.email : '';
+    document.getElementById('display-username-greeting').innerText = displayName;
+    document.getElementById('display-username-tip').innerText = displayName;
+    document.getElementById('display-username-badge').innerText = displayName;
+    document.getElementById('sidebar-username').innerText = displayName;
+    document.getElementById('profile-account-name').innerText = displayName;
+    document.getElementById('profile-account-email').innerText = email || '未填寫';
+  }
+
+  // 全新初始單日資料結構
+  const defaultDayData = () => ({
+    living: [
+      { id: 'shower', type: 'slider', name: '洗澡', desc: '約 10 L / 分鐘（1–60 分鐘）', unitWater: 10, count: 0, icon: 'images/icon_shower.png' },
+      { id: 'laundry', name: '洗衣', desc: '約 50-100 L / 次', unitWater: 50, count: 0, icon: 'images/icon_laundry.png' },
+      { id: 'toilet', name: '沖馬桶', desc: '約 6-10 L / 次', unitWater: 6, count: 0, icon: 'images/icon_toilet.png' },
+      { id: 'wash', name: '洗臉', desc: '約 20-40 L / 次', unitWater: 30, count: 0, icon: 'images/icon_wash_face.png' }
+    ],
+    meals: {
+      breakfast: {
+        title: '早餐',
+        icon: 'images/icon_breakfast.png',
+        hasLeftoverControl: true,
+        leftover: false,
+        ratio: 0.25,
+        items: [
+          { name: '蛋餅', water: 120, selected: false },
+          { name: '無糖豆漿', water: 120, selected: false },
+          { name: '漢堡', water: 350, selected: false },
+          { name: '咖啡', water: 130, selected: false }
+        ]
+      },
+      lunch: {
+        title: '午餐',
+        icon: 'images/icon_lunch.png',
+        hasLeftoverControl: true,
+        leftover: false,
+        ratio: 0.25,
+        items: [
+          { name: '排骨便當', water: 600, selected: false },
+          { name: '牛肉麵', water: 850, selected: false },
+          { name: '雞肉沙拉', water: 280, selected: false }
+        ]
+      },
+      dinner: {
+        title: '晚餐',
+        icon: 'images/icon_dinner.png',
+        hasLeftoverControl: true,
+        leftover: false,
+        ratio: 0.25,
+        items: [
+          { name: '滷肉飯', water: 320, selected: false },
+          { name: '燙青菜', water: 100, selected: false },
+          { name: '火鍋', water: 900, selected: false }
+        ]
+      },
+      drink: {
+        title: '飲料',
+        icon: 'images/icon_cup.png',
+        hasLeftoverControl: false,
+        leftover: false,
+        ratio: 0,
+        items: [
+          { name: '罐裝飲料', water: 150, selected: false },
+          { name: '手搖飲', water: 250, selected: false },
+          { name: '瓶裝飲料', water: 120, selected: false },
+          { name: '咖啡', water: 130, selected: false }
+        ]
+      }
+    },
+    other: [
+      { id: 'clothes', name: '購買新衣服', desc: '約 2,700 L / 件', unitWater: 2700, count: 0, icon: 'images/icon_clothes.png' },
+      { id: 'paper', name: '影印紙張', desc: '約 10 L / 張', unitWater: 10, count: 0, icon: 'images/icon_paper.png' },
+      { id: 'package', name: '網購紙箱', desc: '約 180 L / 個', unitWater: 180, count: 0, icon: 'images/icon_package.png' },
+      { id: 'cup', name: '購買塑膠袋／飲料杯', desc: '約 15 L / 個', unitWater: 15, count: 0, icon: 'images/icon_cup.png' }
+    ],
+    saved: false
+  });
+
+  function getDayData(targetDateObj = selectedDate) {
+    if (!currentUser) return defaultDayData();
+    const key = getDateKey(targetDateObj);
+    if (!currentUser.records[key]) {
+      currentUser.records[key] = defaultDayData();
+    } else if (currentUser.records[key].living) {
+      const showerItem = currentUser.records[key].living.find(i => i.id === 'shower');
+      if (showerItem && showerItem.type !== 'slider') {
+        showerItem.type = 'slider';
+        showerItem.desc = '約 10 L / 分鐘（1–60 分鐘）';
+        showerItem.unitWater = 10;
+        showerItem.count = Math.min(60, showerItem.count * 9);
+      }
+    }
+    return currentUser.records[key];
+  }
+
+  // ================= 雲端登入 / 註冊 / 登出控制 =================
+  let isRegisterMode = false;
+  function toggleAuthMode() {
+    isRegisterMode = !isRegisterMode;
+    document.getElementById('auth-title').innerText = isRegisterMode ? '建立雲端帳號' : '歡迎回來';
+    document.getElementById('auth-sub').innerText = isRegisterMode ? '註冊後即可跨裝置同步與加好友' : '登入雲端帳號，跨裝置同步每日水足跡';
+    document.getElementById('auth-submit-btn').innerText = isRegisterMode ? '完成註冊並登入' : '登入';
+    document.getElementById('auth-switch-btn').innerText = isRegisterMode ? '返回登入' : '註冊新帳號';
+  }
+  function togglePwd() {
+    const pwd = document.getElementById('login-pwd');
+    pwd.type = pwd.type === 'password' ? 'text' : 'password';
+  }
+
+  async function enterAppWithUser(userRow, showWelcome = true) {
+    currentUser = normalizeUser(userRow);
+    if (document.getElementById('remember-me-check')?.checked) {
+      localStorage.setItem('didi_sb_uid', currentUser.id);
+    }
+
+    await fetchCloudSocialData();
+    subscribeRealtime();
+
+    applyUsernameToUI();
+    renderMyDropletEverywhere(false);
+    renderReminderUI();
+    renderAllRecordTabs();
+    refreshHomeDashboard();
+
+    document.getElementById('page-login').classList.remove('active');
+    document.getElementById('sidebar').classList.add('visible');
+    document.getElementById('bottom-nav').classList.add('visible');
+    document.getElementById('main-content').classList.add('with-sidebar');
+    switchTab('home');
+    syncArenaDroplets();
+    checkIncomingFriendRequests(true);
+
+    if (showWelcome) {
+      showToast(`歡迎回來，${currentUser.username}！`);
+    }
+  }
+
+  async function handleLogin() {
+    if (!sbClient) {
+      showToast('請先在 index.html 填入你的 Supabase URL 與 Key');
+      return;
+    }
+
+    const inputName = document.getElementById('login-username').value.trim();
+    const inputEmail = document.getElementById('login-email').value.trim();
+    const inputPwd = document.getElementById('login-pwd').value;
+    const btn = document.getElementById('auth-submit-btn');
+
+    if (!inputName) {
+      showToast('請輸入使用者名稱');
+      return;
+    }
+
+    btn.disabled = true;
+    btn.innerText = isRegisterMode ? '註冊中...' : '登入中...';
+
+    try {
+      const { data: existingList, error: queryErr } = await sbClient
+        .from('app_users')
+        .select('*')
+        .eq('username', inputName)
+        .limit(1);
+
+      if (queryErr) throw queryErr;
+      const existing = existingList && existingList[0];
+
+      if (isRegisterMode) {
+        if (existing) {
+          showToast('此使用者名稱已被註冊，請換一個名稱或直接登入');
+          return;
+        }
+        const newUser = {
+            id: (window.crypto && crypto.randomUUID)
+            ? crypto.randomUUID()
+            : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+                const r = Math.random() * 16 | 0;
+                return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
+              }),
+
+          username: inputName,
+          email: inputEmail,
+          password: inputPwd,
+          droplet_style: defaultDropletStyle(),
+          reminder: defaultReminderConfig(),
+          records: {},
+          saved_liters: 0
+        };
+        const { data: inserted, error: insertErr } = await sbClient
+          .from('app_users')
+          .insert([newUser])
+          .select()
+          .single();
+
+        if (insertErr) throw insertErr;
+        await enterAppWithUser(inserted, true);
+      } else {
+        if (!existing) {
+          showToast('查無此帳號，請先點擊下方「註冊新帳號」');
+          return;
+        }
+        if (existing.password && existing.password !== inputPwd) {
+          showToast('密碼錯誤，請再試一次');
+          return;
+        }
+        await enterAppWithUser(existing, true);
+      }
+    } catch (err) {
+      console.error('Auth error:', err);
+      showToast('連線資料庫失敗，請確認 URL 與 Key 是否正確');
+    } finally {
+      btn.disabled = false;
+      btn.innerText = isRegisterMode ? '完成註冊並登入' : '登入';
+    }
+  }
+
+  function handleLogout() {
+    if (realtimeChannel && sbClient) {
+      sbClient.removeChannel(realtimeChannel);
+      realtimeChannel = null;
+    }
+    localStorage.removeItem('didi_sb_uid');
+    currentUser = null;
+    myFriendships = [];
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('sidebar').classList.remove('visible');
+    document.getElementById('bottom-nav').classList.remove('visible');
+    document.getElementById('main-content').classList.remove('with-sidebar');
+    document.getElementById('page-login').classList.add('active');
+    document.getElementById('login-username').value = '';
+    document.getElementById('login-email').value = '';
+    document.getElementById('login-pwd').value = '';
+  }
+
+  // ================= 主分頁切換 =================
+  function switchTab(target, subCat = null) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-btn, .side-btn').forEach(b => b.classList.remove('active'));
+
+    document.querySelectorAll(`[data-target="${target}"]`).forEach(btn => btn.classList.add('active'));
+    document.getElementById(`page-${target}`).classList.add('active');
+
+    if (target === 'home') {
+      refreshHomeDashboard();
+      renderSocialViews();
+      syncArenaDroplets();
+    }
+    if (target === 'achievement' || target === 'profile') {
+      refreshHomeDashboard();
+    }
+    if (target === 'record' && subCat) {
+      switchRecordCategory(subCat);
+    }
+    if (target === 'analysis') {
+      renderAnalysis();
+    }
+  }
+
+  // ================= 每日紀錄日期移動控制 =================
+  function changeDate(delta) {
+    selectedDate.setDate(selectedDate.getDate() + delta);
+    document.getElementById('current-date-text').innerText = formatDisplayDate(selectedDate);
+    renderAllRecordTabs();
+  }
+  function jumpToToday(fromCalendar = false) {
+    todayDate = getFreshToday();
+    selectedDate = new Date(todayDate);
+    document.getElementById('current-date-text').innerText = formatDisplayDate(selectedDate);
+    renderAllRecordTabs();
+    if (fromCalendar) closeCalendarModal();
+    showToast(`已跳至今天：${formatDisplayDate(selectedDate)}`);
+  }
+
+  function switchRecordCategory(cat) {
+    ['living', 'food', 'other'].forEach(c => {
+      document.getElementById(`cat-${c}`).style.display = (c === cat) ? 'block' : 'none';
+      document.getElementById(`tab-btn-${c}`).classList.toggle('active', c === cat);
+    });
+  }
+
+  function getSliderTrackBg(val) {
+    const pct = (val / 60) * 100;
+    return `linear-gradient(to right, #26543A 0%, #26543A ${pct}%, #DCE6E0 ${pct}%, #DCE6E0 100%)`;
+  }
+
+  function renderStepperList(type) {
+    const data = getDayData()[type];
+    const container = document.getElementById(`${type}-list`);
+    container.innerHTML = data.map((item, idx) => {
+      if (item.type === 'slider') {
+        const mins = item.count;
+        const liters = mins * item.unitWater;
+        const badgeText = mins === 0 ? '未紀錄（0 分鐘）' : `${mins} 分鐘 · ${liters} L`;
+        return `
+          <div class="habit-row slider-row">
+            <div class="slider-top">
+              <div class="habit-left">
+                <img src="${item.icon}" alt="${item.name}">
+                <div>
+                  <div class="habit-name">${item.name}</div>
+                  <div class="habit-sub">${item.desc}</div>
+                </div>
+              </div>
+              <div class="slider-value-pill ${mins === 0 ? 'zero' : ''}" id="slider-pill-${type}-${idx}">${badgeText}</div>
+            </div>
+            <div class="slider-control-wrap">
+              <input
+                type="range"
+                class="water-range"
+                id="slider-input-${type}-${idx}"
+                min="0"
+                max="60"
+                step="1"
+                value="${mins}"
+                style="background:${getSliderTrackBg(mins)};"
+                oninput="updateSliderValue('${type}', ${idx}, this.value)"
+              >
+              <div class="slider-ticks">
+                <span class="tick-start">0 分</span>
+                <span style="left:25%;">15 分</span>
+                <span style="left:50%;">30 分</span>
+                <span style="left:75%;">45 分</span>
+                <span class="tick-end">60 分</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      return `
+        <div class="habit-row">
+          <div class="habit-left">
+            <img src="${item.icon}" alt="${item.name}">
+            <div>
+              <div class="habit-name">${item.name}</div>
+              <div class="habit-sub">${item.desc}</div>
+            </div>
+          </div>
+          <div class="stepper">
+            <button onclick="updateCount('${type}', ${idx}, -1)">−</button>
+            <span>${item.count}</span>
+            <button onclick="updateCount('${type}', ${idx}, 1)">+</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+    recalcTotals();
+  }
+
+  function updateSliderValue(type, idx, rawVal) {
+    const mins = Math.max(0, Math.min(60, parseInt(rawVal, 10) || 0));
+    const item = getDayData()[type][idx];
+    item.count = mins;
+
+    const liters = mins * item.unitWater;
+    const pill = document.getElementById(`slider-pill-${type}-${idx}`);
+    const input = document.getElementById(`slider-input-${type}-${idx}`);
+    if (pill) {
+      pill.innerText = mins === 0 ? '未紀錄（0 分鐘）' : `${mins} 分鐘 · ${liters} L`;
+      pill.classList.toggle('zero', mins === 0);
+    }
+    if (input) input.style.background = getSliderTrackBg(mins);
+    recalcTotals();
+  }
+
+  function updateCount(type, idx, delta) {
+    const list = getDayData()[type];
+    list[idx].count = Math.max(0, list[idx].count + delta);
+    renderStepperList(type);
+  }
+
+  function renderMeals() {
+    const meals = getDayData().meals;
+    const container = document.getElementById('meals-container');
+    container.innerHTML = Object.keys(meals).map(key => {
+      const m = meals[key];
+      const baseWater = m.items.filter(i => i.selected).reduce((sum, i) => sum + i.water, 0);
+      const wasteWater = (m.hasLeftoverControl && m.leftover) ? Math.round(baseWater * m.ratio) : 0;
+      const mealTotal = baseWater + wasteWater;
+
+      const chipsHtml = m.items.map((item, idx) => `
+        <button class="food-chip ${item.selected ? 'selected' : ''}" onclick="toggleFoodItem('${key}', ${idx})">
+          ${item.selected ? '✓ ' : ''}${item.name} ${item.water}L
+        </button>
+      `).join('');
+
+      let leftoverHtml = '';
+      if (m.hasLeftoverControl) {
+        const ratioText = m.ratio === 0.25 ? '1/4' : (m.ratio === 0.33 ? '1/3' : '1/2');
+        leftoverHtml = `
+          <div class="leftover-row">
+            <span>有沒有吃完</span>
+            <button class="status-pill finished ${!m.leftover ? 'active' : ''}" onclick="setLeftover('${key}', false)">已吃完</button>
+            <button class="status-pill leftover ${m.leftover ? 'active' : ''}" onclick="setLeftover('${key}', true)">有剩食</button>
+          </div>
+          ${m.leftover ? `
+            <div class="leftover-row">
+              <span>剩下多少</span>
+              <button class="ratio-pill ${m.ratio === 0.25 ? 'active' : ''}" onclick="setRatio('${key}', 0.25)">1/4</button>
+              <button class="ratio-pill ${m.ratio === 0.33 ? 'active' : ''}" onclick="setRatio('${key}', 0.33)">1/3</button>
+              <button class="ratio-pill ${m.ratio === 0.5 ? 'active' : ''}" onclick="setRatio('${key}', 0.5)">1/2</button>
+            </div>
+            <div class="meal-note warn">餐點 ${baseWater} L ＋ 剩食 ${ratioText} 浪費 ${wasteWater} L ＝ 共 ${mealTotal} L</div>
+          ` : `
+            <div class="meal-note good">${baseWater > 0 ? '已完整享用，無額外剩食水浪費' : '尚未選擇餐點'}</div>
+          `}
+        `;
+      } else {
+        leftoverHtml = `<div class="meal-note" style="color:var(--text-muted);">${baseWater > 0 ? '已選飲品消耗 ' + baseWater + ' L' : '尚未選擇飲料'}</div>`;
+      }
+
+      return `
+        <div class="meal-card">
+          <div class="meal-header">
+            <div class="meal-title"><img src="${m.icon}" alt="${m.title}">${m.title}</div>
+            <div class="meal-total">${mealTotal.toLocaleString()} L</div>
+          </div>
+          <div class="chip-wrap">
+            ${chipsHtml}
+            <button class="custom-chip-btn" onclick="openCustomModal('meal', '${key}')">＋自訂</button>
+          </div>
+          ${leftoverHtml}
+        </div>
+      `;
+    }).join('');
+    recalcTotals();
+  }
+
+  function toggleFoodItem(mealKey, idx) {
+    const item = getDayData().meals[mealKey].items[idx];
+    item.selected = !item.selected;
+    renderMeals();
+  }
+  function setLeftover(mealKey, isLeftover) {
+    getDayData().meals[mealKey].leftover = isLeftover;
+    renderMeals();
+  }
+  function setRatio(mealKey, ratio) {
+    getDayData().meals[mealKey].ratio = ratio;
+    renderMeals();
+  }
+
+  function calcCategoryTotals(dayObj) {
+    const livingSum = dayObj.living.reduce((s, i) => s + i.unitWater * i.count, 0);
+    const otherSum = dayObj.other.reduce((s, i) => s + i.unitWater * i.count, 0);
+    let foodSum = 0;
+    Object.values(dayObj.meals).forEach(m => {
+      const base = m.items.filter(i => i.selected).reduce((s, i) => s + i.water, 0);
+      const waste = (m.hasLeftoverControl && m.leftover) ? Math.round(base * m.ratio) : 0;
+      foodSum += (base + waste);
+    });
+    return { livingSum, foodSum, otherSum };
+  }
+
+  function recalcTotals() {
+    const { livingSum, foodSum, otherSum } = calcCategoryTotals(getDayData());
+    document.getElementById('living-total-text').innerText = `${livingSum.toLocaleString()} L`;
+    document.getElementById('food-total-text').innerText = `${foodSum.toLocaleString()} L`;
+    document.getElementById('other-total-text').innerText = `${otherSum.toLocaleString()} L`;
+  }
+
+  // ================= 5 項節水任務動態計算與渲染（任務 +100 XP / 獎章 +200 XP） =================
+  function renderMissionsAndBadges() {
+    const records = currentUser?.records || {};
+    const savedDays = Object.values(records).filter(d => d && d.saved);
+
+    const shortShowerDays = savedDays.filter(d => {
+      const s = d.living.find(i => i.id === 'shower');
+      return s && s.count > 0 && s.count <= 8;
+    }).length;
+
+    const ecoCupDays = savedDays.filter(d => {
+      const cupItem = d.other.find(i => i.id === 'cup');
+      const bottleDrink = d.meals.drink.items.find(i => i.name.includes('瓶裝'));
+      return (!cupItem || cupItem.count === 0) && (!bottleDrink || !bottleDrink.selected);
+    }).length;
+
+    const zeroLeftoverDays = savedDays.filter(d => {
+      const mealList = [d.meals.breakfast, d.meals.lunch, d.meals.dinner];
+      const hasAnyMeal = mealList.some(m => m.items.some(i => i.selected));
+      const noLeftover = mealList.every(m => !m.leftover);
+      return hasAnyMeal && noLeftover;
+    }).length;
+
+    const saveLaundryDays = savedDays.filter(d => {
+      const l = d.living.find(i => i.id === 'laundry');
+      return !l || l.count === 0;
+    }).length;
+
+    const paperlessDays = savedDays.filter(d => {
+      const p = d.other.find(i => i.id === 'paper');
+      return !p || p.count === 0;
+    }).length;
+
+    const missions = [
+      { title: '本週洗澡時間 ≤ 8 分鐘', current: shortShowerDays, target: 7, unit: '天', icon: 'images/icon_shower.png' },
+      { title: '自備環保杯（單日 0 瓶裝水／飲料杯）', current: ecoCupDays, target: 3, unit: '天', icon: 'images/icon_cup.png' },
+      { title: '三餐光盤零剩食挑戰', current: zeroLeftoverDays, target: 3, unit: '天', icon: 'images/icon_lunch.png' },
+      { title: '集中衣物再洗（單日不洗衣累積）', current: saveLaundryDays, target: 5, unit: '天', icon: 'images/icon_laundry.png' },
+      { title: '無紙化環保行動（單日 0 影印紙張）', current: paperlessDays, target: 5, unit: '天', icon: 'images/icon_paper.png' }
+    ];
+
+    let completedMissions = 0;
+    const listEl = document.getElementById('missions-list');
+    listEl.innerHTML = missions.map(m => {
+      const cur = Math.min(m.current, m.target);
+      const pct = Math.round((cur / m.target) * 100);
+      const isDone = cur >= m.target;
+      if (isDone) completedMissions++;
+      return `
+        <div class="mission-row">
+          <img src="${m.icon}" style="width:40px;height:40px;object-fit:contain;">
+          <div class="mission-info">
+            <h4>${m.title}</h4>
+            <span>${cur} / ${m.target} ${m.unit} · 獎勵 +100 XP</span>
+            <div class="progress-track" style="height:8px;">
+              <div class="progress-fill" style="width:${pct}%;background:var(--primary-green);"></div>
+            </div>
+          </div>
+          ${isDone ? '<span class="mission-done-tag">已達成 +100</span>' : '<i data-lucide="chevron-right" size="18" color="#6B7B74"></i>'}
+        </div>
+      `;
+    }).join('');
+    document.getElementById('mission-summary-text').innerText = `已完成 ${completedMissions} / 5`;
+
+    let unlockedCount = 0;
+    const savedDaysCount = savedDays.length;
+    const b1 = savedDaysCount >= 3;
+    const b2 = shortShowerDays >= 5;
+    const b3 = completedMissions >= 3;
+
+    document.getElementById('badge-1').classList.toggle('unlocked', b1);
+    document.getElementById('badge-2').classList.toggle('unlocked', b2);
+    document.getElementById('badge-3').classList.toggle('unlocked', b3);
+    if (b1) unlockedCount++;
+    if (b2) unlockedCount++;
+    if (b3) unlockedCount++;
+
+    document.getElementById('badge-count-text').innerText = `已獲得 ${unlockedCount} / 3（每枚 +200 XP）`;
+    lucide.createIcons();
+
+    return { completedMissions, unlockedCount };
+  }
+
+  function refreshHomeDashboard() {
+    todayDate = getFreshToday();
+    document.getElementById('home-today-date-label').innerText = formatDisplayDate(todayDate);
+    const records = currentUser?.records || {};
+    const todayKey = getDateKey(todayDate);
+    const todayObj = records[todayKey];
+
+    if (todayObj && todayObj.saved) {
+      const { livingSum, foodSum, otherSum } = calcCategoryTotals(todayObj);
+      const virtualSum = foodSum + otherSum;
+      const totalAll = livingSum + virtualSum;
+
+      document.getElementById('home-direct-num').innerText = livingSum.toLocaleString();
+      document.getElementById('home-virtual-num').innerText = virtualSum.toLocaleString();
+      document.getElementById('home-total-num').innerText = totalAll.toLocaleString();
+      document.getElementById('home-diff-text').innerText = totalAll > 0 ? '✓ 今日水足跡已更新' : '今日尚未產生用水消耗';
+      document.getElementById('home-diff-text').style.color = '#2E8B57';
+    } else {
+      document.getElementById('home-direct-num').innerText = '0';
+      document.getElementById('home-virtual-num').innerText = '0';
+      document.getElementById('home-total-num').innerText = '0';
+      document.getElementById('home-diff-text').innerText = '尚未開始今日紀錄';
+      document.getElementById('home-diff-text').style.color = 'var(--text-muted)';
+    }
+
+    const savedDaysCount = Object.values(records).filter(d => d && d.saved).length;
+    const goalPct = Math.min(100, Math.round((savedDaysCount / 7) * 100));
+    document.getElementById('home-goal-pct').innerText = `已完成 ${goalPct}%`;
+    document.getElementById('home-goal-bar').style.width = `${goalPct}%`;
+
+    const { completedMissions, unlockedCount } = renderMissionsAndBadges();
+    const xp = (savedDaysCount * 50) + (completedMissions * 100) + (unlockedCount * 200);
+    const lv = Math.floor(xp / 500) + 1;
+    const xpInLv = xp % 500;
+
+    document.getElementById('user-lv').innerText = `Lv.${lv}`;
+    document.getElementById('sidebar-lv').innerText = `Lv.${lv}`;
+    document.getElementById('user-xp-text').innerText = `累計值 ${xpInLv} / 500`;
+    document.getElementById('user-xp-bar').style.width = `${Math.round((xpInLv / 500) * 100)}%`;
+    document.getElementById('profile-saved-days').innerText = `${savedDaysCount} 天`;
+
+    renderSocialViews();
+  }
+
+  async function saveCurrentDay() {
+    if (!currentUser) return;
+    const dayObj = getDayData();
+    dayObj.saved = true;
+    currentUser.saved_liters = calcUserSavedLiters(currentUser.records);
+
+    const btns = document.querySelectorAll('.save-day-btn');
+    btns.forEach(b => b.disabled = true);
+
+    const ok = await syncCurrentUserFields({
+      records: currentUser.records,
+      saved_liters: currentUser.saved_liters
+    });
+
+    btns.forEach(b => b.disabled = false);
+
+    const { livingSum, foodSum, otherSum } = calcCategoryTotals(dayObj);
+    const totalAll = livingSum + foodSum + otherSum;
+
+    refreshHomeDashboard();
+    renderAnalysis();
+    if (ok) {
+      showToast(`已同步雲端：${formatDisplayDate(selectedDate)}（共 ${totalAll.toLocaleString()} L）`);
+    }
+  }
+
+  // ================= 自訂項目彈窗 =================
+  function openCustomModal(type, mealKey = null) {
+    currentModalContext = { type, mealKey };
+    const nameInput = document.getElementById('custom-name-input');
+    const waterInput = document.getElementById('custom-water-input');
+    const hintEl = document.getElementById('auto-estimate-hint');
+
+    if (type === 'other') {
+      document.getElementById('modal-title').innerText = '自訂其他項目';
+      nameInput.placeholder = '輸入物品名稱（例如：牛仔褲、運動鞋、筆電）';
+    } else {
+      const title = getDayData().meals[mealKey].title;
+      document.getElementById('modal-title').innerText = `自訂${title}項目`;
+      nameInput.placeholder = mealKey === 'drink'
+        ? '輸入飲品名稱（例如：珍珠奶茶、拿鐵、綠茶）'
+        : '輸入餐點名稱（例如：牛排、雞排、水餃、炒飯）';
+    }
+
+    nameInput.value = '';
+    waterInput.value = '';
+    hintEl.className = 'estimate-hint muted';
+    hintEl.innerText = '輸入名稱後將自動套用國際水足跡標準估算';
+    document.getElementById('custom-modal').classList.add('open');
+    setTimeout(() => nameInput.focus(), 50);
+  }
+  function closeCustomModal() { document.getElementById('custom-modal').classList.remove('open'); }
+  function confirmCustomItem() {
+    const name = document.getElementById('custom-name-input').value.trim();
+    const water = parseInt(document.getElementById('custom-water-input').value, 10);
+    if (!name || isNaN(water) || water <= 0) {
+      showToast('請輸入正確的項目名稱與水量');
+      return;
+    }
+
+    if (currentModalContext.type === 'other') {
+      getDayData().other.push({
+        id: 'custom_' + Date.now(),
+        name,
+        desc: `約 ${water.toLocaleString()} L / 次`,
+        unitWater: water,
+        count: 1,
+        icon: 'images/icon_package.png'
+      });
+      renderStepperList('other');
+    } else {
+      getDayData().meals[currentModalContext.mealKey].items.push({
+        name,
+        water,
+        selected: true
+      });
+      renderMeals();
+    }
+    closeCustomModal();
+    showToast(`已新增「${name} (${water.toLocaleString()} L)」`);
+  }
+
+  // ================= 數據分析 =================
+  function switchRange(mode) {
+    analysisMode = mode;
+    ['day', 'week', 'month'].forEach(m => {
+      document.getElementById(`range-btn-${m}`).classList.toggle('active', m === mode);
+    });
+    renderAnalysis();
+  }
+
+  function shiftAnalysisRange(delta) {
+    if (analysisMode === 'day') {
+      analysisRefDate.setDate(analysisRefDate.getDate() + delta);
+    } else if (analysisMode === 'week') {
+      analysisRefDate.setDate(analysisRefDate.getDate() + delta * 7);
+    } else {
+      analysisRefDate = new Date(analysisRefDate.getFullYear(), analysisRefDate.getMonth() + delta, 1);
+    }
+    renderAnalysis();
+  }
+
+  function renderAnalysis() {
+    todayDate = getFreshToday();
+    const records = currentUser?.records || {};
+    const barsEl = document.getElementById('analysis-bars');
+    const yAxisEl = document.getElementById('chart-y-axis');
+    const xAxisEl = document.getElementById('chart-x-axis');
+    const detailEl = document.getElementById('analysis-detail-list');
+    const todayKey = getDateKey(todayDate);
+
+    barsEl.innerHTML = '';
+    barsEl.appendChild(yAxisEl);
+    xAxisEl.innerHTML = '';
+
+    let sumLiving = 0, sumFood = 0, sumOther = 0;
+    let barData = [];
+    let detailRecords = [];
+
+    if (analysisMode === 'day') {
+      document.getElementById('analysis-range-text').innerText = formatDisplayDate(analysisRefDate);
+      document.getElementById('chart-main-title').innerText = '當日分類用水量（L）';
+      document.getElementById('donut-main-title').innerText = '當日用水結構';
+      document.getElementById('detail-list-title').innerText = '當日詳細紀錄';
+
+      const rec = records[getDateKey(analysisRefDate)];
+      if (rec && rec.saved) {
+        const t = calcCategoryTotals(rec);
+        sumLiving = t.livingSum; sumFood = t.foodSum; sumOther = t.otherSum;
+        detailRecords.push({ dateObj: new Date(analysisRefDate), ...t, total: t.livingSum + t.foodSum + t.otherSum });
+      }
+      barData = [
+        { label: '生活用水', value: sumLiving, highlight: sumLiving > 0 },
+        { label: '飲食用水', value: sumFood, highlight: sumFood > 0 },
+        { label: '其他隱形水', value: sumOther, highlight: sumOther > 0 }
+      ];
+    } else if (analysisMode === 'week') {
+      document.getElementById('analysis-range-text').innerText = formatWeekRangeText(analysisRefDate);
+      document.getElementById('chart-main-title').innerText = '本週每日用水量（L）';
+      document.getElementById('donut-main-title').innerText = '本週用水結構';
+      document.getElementById('detail-list-title').innerText = '本週詳細紀錄明細';
+
+      const weekDays = getWeekDates(analysisRefDate);
+      const dayLabels = ['一', '二', '三', '四', '五', '六', '日'];
+      weekDays.forEach((d, idx) => {
+        const k = getDateKey(d);
+        const rec = records[k];
+        let val = 0;
+        if (rec && rec.saved) {
+          const t = calcCategoryTotals(rec);
+          sumLiving += t.livingSum; sumFood += t.foodSum; sumOther += t.otherSum;
+          val = t.livingSum + t.foodSum + t.otherSum;
+          detailRecords.push({ dateObj: d, ...t, total: val });
+        }
+        barData.push({ label: dayLabels[idx], value: val, highlight: k === todayKey });
+      });
+    } else {
+      const yr = analysisRefDate.getFullYear();
+      const mo = analysisRefDate.getMonth();
+      document.getElementById('analysis-range-text').innerText = `${yr} 年 ${pad2(mo + 1)} 月`;
+      document.getElementById('chart-main-title').innerText = '本月各週用水量（L）';
+      document.getElementById('donut-main-title').innerText = '本月用水結構';
+      document.getElementById('detail-list-title').innerText = '本月詳細紀錄明細';
+
+      const daysInMonth = new Date(yr, mo + 1, 0).getDate();
+      const weekBuckets = [0, 0, 0, 0, 0];
+      for (let day = 1; day <= daysInMonth; day++) {
+        const d = new Date(yr, mo, day);
+        const rec = records[getDateKey(d)];
+        if (rec && rec.saved) {
+          const t = calcCategoryTotals(rec);
+          const val = t.livingSum + t.foodSum + t.otherSum;
+          sumLiving += t.livingSum; sumFood += t.foodSum; sumOther += t.otherSum;
+          const bucketIdx = Math.min(4, Math.floor((day - 1) / 7));
+          weekBuckets[bucketIdx] += val;
+          detailRecords.push({ dateObj: d, ...t, total: val });
+        }
+      }
+      barData = weekBuckets.map((val, i) => ({
+        label: `第${i + 1}週`,
+        value: val,
+        highlight: val > 0
+      }));
+    }
+
+    const maxVal = Math.max(700, ...barData.map(b => b.value));
+    const step = Math.ceil(maxVal / 6 / 100) * 100;
+    const topScale = step * 6;
+    yAxisEl.innerHTML = [6, 5, 4, 3, 2, 1, 0].map(n => `<span>${(n * step).toLocaleString()}</span>`).join('');
+
+    barData.forEach(b => {
+      const pct = b.value > 0 ? Math.max(4, Math.min(100, Math.round((b.value / topScale) * 100))) : 0;
+      const col = document.createElement('div');
+      col.className = 'bar-col';
+      col.innerHTML = `
+        ${b.value > 0 ? `<div class="bar-tooltip">${b.value.toLocaleString()} L</div>` : ''}
+        <div class="bar-item ${b.highlight ? 'today' : ''}" style="height:${pct}%;"></div>
+      `;
+      barsEl.appendChild(col);
+
+      const lbl = document.createElement('span');
+      lbl.innerText = b.label;
+      xAxisEl.appendChild(lbl);
+    });
+
+    const totalSum = sumLiving + sumFood + sumOther;
+    document.getElementById('analysis-sum-text').innerText = `${totalSum.toLocaleString()} L`;
+    const ring = document.getElementById('analysis-donut-ring');
+    const legend = document.getElementById('analysis-legend-list');
+    if (totalSum === 0) {
+      ring.style.background = '#E2E7E1';
+      legend.innerHTML = `
+        <div class="legend-item"><span class="legend-dot" style="background:#2D6F3E;"></span>生活 0%</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#7AC5D8;"></span>飲食 0%</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#A6C898;"></span>其他 0%</div>
+      `;
+    } else {
+      const pL = Math.round((sumLiving / totalSum) * 100);
+      const pF = Math.round((sumFood / totalSum) * 100);
+      const pO = Math.max(0, 100 - pL - pF);
+      ring.style.background = `conic-gradient(#2D6F3E 0% ${pL}%, #7AC5D8 ${pL}% ${pL + pF}%, #A6C898 ${pL + pF}% 100%)`;
+      legend.innerHTML = `
+        <div class="legend-item"><span class="legend-dot" style="background:#2D6F3E;"></span>生活 ${pL}%</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#7AC5D8;"></span>飲食 ${pF}%</div>
+        <div class="legend-item"><span class="legend-dot" style="background:#A6C898;"></span>其他 ${pO}%</div>
+      `;
+    }
+
+    if (detailRecords.length === 0) {
+      detailEl.innerHTML = `<div class="empty-state">此區間尚無用水紀錄，請至「每日紀錄」新增並儲存。</div>`;
+    } else {
+      detailEl.innerHTML = detailRecords.map(r => `
+        <div class="detail-row">
+          <div class="detail-date">${formatDisplayDate(r.dateObj)}</div>
+          <div class="detail-pills">
+            <span>生活 ${r.livingSum.toLocaleString()} L</span>
+            <span>飲食 ${r.foodSum.toLocaleString()} L</span>
+            <span>其他 ${r.otherSum.toLocaleString()} L</span>
+          </div>
+          <div class="detail-total">總計 ${r.total.toLocaleString()} L</div>
+        </div>
+      `).join('');
+    }
+  }
+
+  function showToast(msg) {
+    const t = document.getElementById('toast');
+    t.innerText = msg;
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function renderAllRecordTabs() {
+    renderStepperList('living');
+    renderMeals();
+    renderStepperList('other');
+  }
+
+  // ================= 啟動初始化（自動恢復上次登入狀態） =================
+  async function bootApp() {
+    lucide.createIcons();
+    document.getElementById('current-date-text').innerText = formatDisplayDate(selectedDate);
+
+    if (!sbClient) {
+      showToast('⚠️ 尚未填入 Supabase URL 與 Key');
+      return;
+    }
+
+    const savedUid = localStorage.getItem('didi_sb_uid');
+    if (savedUid) {
+      const { data, error } = await sbClient
+        .from('app_users')
+        .select('*')
+        .eq('id', savedUid)
+        .maybeSingle();
+
+      if (!error && data) {
+        await enterAppWithUser(data, false);
+      } else {
+        localStorage.removeItem('didi_sb_uid');
+      }
+    }
+  }
+
+  bootApp();
+</script>
+</body>
+</html>
